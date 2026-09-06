@@ -5,7 +5,10 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.auth.transport.requests import Request
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+SCOPES = [
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+]
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 CREDENTIALS_FILE = os.path.join(BASE_DIR, "backend", "credentials", "client_secret.json")

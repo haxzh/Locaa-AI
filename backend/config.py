@@ -33,11 +33,15 @@ class Config:
     # ==================== AI & ML SERVICES ====================
     OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', '')
     OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'gpt-4-turbo-preview')
-    OPENAI_TTS_MODEL = os.getenv('OPENAI_TTS_MODEL', 'tts-1-hd')
+    OPENAI_TTS_MODEL = os.getenv('OPENAI_TTS_MODEL', 'tts-1')
     OPENAI_TTS_VOICE = os.getenv('OPENAI_TTS_VOICE', 'nova')  # alloy, echo, fable, onyx, nova, shimmer
     
-    # Whisper for transcription
-    WHISPER_MODEL = os.getenv('WHISPER_MODEL', 'base')  # tiny, base, small, medium, large
+    # Speech-to-text configuration (faster-whisper preferred, openai-whisper fallback)
+    WHISPER_BACKEND = os.getenv('WHISPER_BACKEND', 'faster-whisper')  # faster-whisper | openai-whisper
+    WHISPER_MODEL = os.getenv('WHISPER_MODEL', 'tiny')  # tiny, base, small, medium, large
+    WHISPER_CLIP_MODEL = os.getenv('WHISPER_CLIP_MODEL', WHISPER_MODEL)
+    FASTER_WHISPER_COMPUTE_TYPE = os.getenv('FASTER_WHISPER_COMPUTE_TYPE', 'int8')
+    FASTER_WHISPER_CPU_THREADS = os.getenv('FASTER_WHISPER_CPU_THREADS', '')
     
     # ==================== VIDEO PROCESSING ====================
     FFMPEG_PATH = os.getenv('FFMPEG_PATH', 'ffmpeg')
@@ -67,7 +71,10 @@ class Config:
     # ==================== YOUTUBE API ====================
     YOUTUBE_API_KEY = os.getenv('YOUTUBE_API_KEY', '')
     YOUTUBE_CLIENT_SECRET_FILE = os.path.join(BASE_DIR, 'backend', 'credentials', 'client_secret.json')
-    YOUTUBE_OAUTH_SCOPES = ['https://www.googleapis.com/auth/youtube.upload']
+    YOUTUBE_OAUTH_SCOPES = [
+        'https://www.googleapis.com/auth/youtube.upload',
+        'https://www.googleapis.com/auth/yt-analytics.readonly',
+    ]
     
     # YouTube upload defaults
     YOUTUBE_DEFAULT_CATEGORY = '22'  # People & Blogs

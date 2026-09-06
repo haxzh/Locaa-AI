@@ -98,13 +98,24 @@
 
 
 
-import whisper
+import math
 import subprocess
 import os
+import re
 from utils.ffmpeg_utils import extract_audio
+from core.asr_engine import transcribe_audio_file
 
-# Load model once
-model = whisper.load_model("base")
+
+VIRAL_KEYWORDS = {
+    'secret', 'insane', 'crazy', 'shocking', 'viral', 'must', 'watch',
+    'truth', 'mistake', 'hack', 'free', 'money', 'growth', 'strategy',
+    'warning', 'now', 'today', 'best', 'win', 'fail', 'success',
+}
+
+EMOTION_TOKENS = {
+    'wow', 'omg', 'unbelievable', 'amazing', 'love', 'hate', 'excited',
+    'angry', 'surprised', 'fear', 'happy', 'sad', 'urgent',
+}
 
 
 def _normalize_placement(raw_value):
@@ -151,9 +162,10 @@ def _escape_drawtext(value):
 # TRANSCRIBE (FULL RESULT)
 # =========================
 def transcribe_audio(audio_path):
-    return model.transcribe(
+    return transcribe_audio_file(
         audio_path,
-        word_timestamps=True
+        purpose="clip",
+        word_timestamps=False,
     )
 
 
@@ -201,6 +213,75 @@ def get_highlight_segments(
             highlights.append((current_start, current_end))
 
     return highlights
+
+
+def _segment_score(segment):
+    text = str((segment or {}).get('text') or '')
+    lowered = text.lower()
+    words = re.findall(r"\w+", lowered)
+
+    keyword_hits = sum(1 for w in words if w in VIRAL_KEYWORDS)
+    emotion_hits = sum(1 for w in words if w in EMOTION_TOKENS)
+    punctuation_spike = text.count('!') + (text.count('?') * 0.8)
+    hook_bonus = 1.5 if any(lowered.startswith(prefix) for prefix in ('wait', 'here', 'listen', 'stop', 'look')) else 0.0
+
+    length = max(1, len(words))
+    density = (keyword_hits + emotion_hits) / length
+    return (keyword_hits * 2.0) + (emotion_hits * 1.5) + punctuation_spike + (density * 12.0) + hook_bonus
+
+
+def _score_highlight_windows(highlights, segments):
+    if not highlights:
+        return []
+
+    scored = []
+    for start, end in highlights:
+        segment_window = [seg for seg in segments if seg.get('start', 0) < end and seg.get('end', 0) > start]
+        if not segment_window:
+            scored.append((start, end, 0.0))
+            continue
+
+        score_sum = sum(_segment_score(seg) for seg in segment_window)
+        avg_score = score_sum / max(1, len(segment_window))
+        scored.append((start, end, avg_score))
+
+    return scored
+
+
+def _clip_settings_for_summary(summary_pref):
+    pref = str(summary_pref or 'detailed').strip().lower()
+
+    if pref in ('short', 'quick'):
+        return 30, 40, 1.0, 5
+    if pref in ('medium', 'standard'):
+        return 35, 50, 1.2, 6
+    return 45, 60, 1.4, 8
+
+
+def _build_balanced_segments(total_duration, min_len, max_len, max_clips):
+    if total_duration < min_len:
+        return []
+
+    if total_duration <= max_len:
+        return [(0, total_duration)]
+
+    clip_count = max(2, math.ceil(total_duration / max_len))
+    clip_count = min(clip_count, max_clips)
+
+    while clip_count > 1 and (total_duration / clip_count) < min_len:
+        clip_count -= 1
+
+    if clip_count <= 1:
+        return [(0, min(total_duration, max_len))]
+
+    segments = []
+    start = 0.0
+    for index in range(clip_count):
+        end = total_duration if index == clip_count - 1 else (total_duration * (index + 1)) / clip_count
+        segments.append((round(start, 2), round(end, 2)))
+        start = end
+
+    return segments
 
 
 # =========================
@@ -301,7 +382,7 @@ def generate_ai_clips(video_path, branding_config=None):
     audio_path = os.path.join(TEMP_AUDIO_DIR, f"{base}.mp3")
 
     # 1️⃣ extract audio
-    extract_audio(video_path, audio_path)
+    extract_audio(video_path, audio_path, optimize_for_transcription=True)
 
     # 2️⃣ whisper (FULL RESULT)
     result = transcribe_audio(audio_path)
@@ -315,13 +396,8 @@ def generate_ai_clips(video_path, branding_config=None):
     config = branding_config or {}
 
     # 3️⃣ AI highlights based on requested summary depth.
-    summary_pref = str(config.get('summary_length', 'short')).strip().lower()
-    if summary_pref in ('detailed', 'long'):
-        min_len, max_len, merge_gap, max_clips = 15, 55, 1.4, 8
-    elif summary_pref in ('medium', 'standard'):
-        min_len, max_len, merge_gap, max_clips = 20, 40, 1.2, 6
-    else:
-        min_len, max_len, merge_gap, max_clips = 20, 32, 1.0, 4
+    summary_pref = str(config.get('summary_length', 'detailed')).strip().lower()
+    min_len, max_len, merge_gap, max_clips = _clip_settings_for_summary(summary_pref)
 
     highlights = get_highlight_segments(
         segments,
@@ -329,13 +405,28 @@ def generate_ai_clips(video_path, branding_config=None):
         max_len=max_len,
         merge_gap=merge_gap,
     )
+
+    scored_windows = _score_highlight_windows(highlights, segments)
+    if scored_windows:
+        # Keep the most engaging windows, then restore chronology for editing consistency.
+        ranked = sorted(scored_windows, key=lambda item: item[2], reverse=True)[:max_clips]
+        highlights = sorted([(start, end) for start, end, _ in ranked], key=lambda item: item[0])
+
     if len(highlights) > max_clips:
         highlights = highlights[:max_clips]
 
+    total_duration = segments[-1]["end"] if segments else 0
+
+    # Guarantee multiple clips when the source video is long enough.
+    if len(highlights) < 2 and total_duration >= min_len * 2:
+        balanced_segments = _build_balanced_segments(total_duration, min_len, max_len, max_clips)
+        if len(balanced_segments) >= 2:
+            highlights = balanced_segments
+
     # 🔥 fallback: guaranteed clip
     if not highlights:
-        print("⚠️ No AI highlights found, using default 30 sec")
-        end_time = min(30, segments[-1]["end"])
+        print("⚠️ No AI highlights found, using default clip range")
+        end_time = min(max_len, total_duration or max_len)
         highlights = [(0, end_time)]
 
     # 4️⃣ create raw clips

@@ -206,6 +206,7 @@ def merge_audio_with_video(video_path, new_audio_path, output_path):
         "-map", "0:v:0",
         "-map", "1:a:0",
         "-shortest",
+        "-movflags", "+faststart",
         output_path
     ]
     try:

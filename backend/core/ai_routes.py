@@ -401,3 +401,131 @@ def delete_generation(generation_id):
     except Exception as e:
         log(f'ERROR deleting generation {generation_id} for user {user.id}: {str(e)}')
         return jsonify({'error': f'Failed to delete generation: {str(e)}'}), 500
+
+
+@ai_bp.route('/generate-script-hooks', methods=['POST'])
+@jwt_required()
+def generate_script_hooks():
+    """
+    Generate viral titles, 3-second hooks, full 30-60s short scripts, and trending hashtags.
+    """
+    try:
+        user = get_current_user()
+        data = request.get_json() or {}
+        
+        topic = data.get('topic', '').strip()
+        style = data.get('style', 'hormozi')  # hormozi, mrbeast, storytelling, mystery, educational
+        duration = int(data.get('duration', 45)) # 30, 45, 60
+        target_platform = data.get('platform', 'youtube_shorts') # youtube_shorts, tiktok, instagram_reels
+
+        if not topic:
+            return jsonify({'error': 'Topic or keyword is required'}), 400
+
+        # High-converting viral frameworks by style
+        style_frameworks = {
+            'hormozi': {
+                'hooks': [
+                    f"If you want to master {topic} in 2026, stop making this one $10,000 mistake.",
+                    f"99% of people fail at {topic} because they do this backwards.",
+                    f"Here is the brutal truth about {topic} that nobody has the guts to tell you.",
+                    f"I spent 3 years obsessing over {topic} so you can get the result in 45 seconds.",
+                ],
+                'pacing': 'Fast, punchy, high-leverage frameworks with zero fluff.'
+            },
+            'mrbeast': {
+                'hooks': [
+                    f"I tested the absolute craziest method for {topic} and the result shocked everyone!",
+                    f"Do NOT try {topic} until you see what happened when we did this!",
+                    f"We compared a $10 vs $10,000 way to do {topic}—you won't believe #1.",
+                    f"This secret {topic} trick feels totally illegal to know.",
+                ],
+                'pacing': 'Extreme energy, instant visual payoffs, curiosity loops.'
+            },
+            'storytelling': {
+                'hooks': [
+                    f"Nobody believed me when I said {topic} would change everything...",
+                    f"Three months ago, I was completely lost with {topic}. Then this happened.",
+                    f"The secret behind {topic} was hidden in plain sight for 10 years.",
+                    f"This is the exact moment everything changed with {topic}.",
+                ],
+                'pacing': 'Emotional arc, tension building, transformation payoff.'
+            },
+            'mystery': {
+                'hooks': [
+                    f"There is a dark secret about {topic} they don't want you to find out.",
+                    f"Why is everyone secretly switching to this new {topic} strategy?",
+                    f"The hidden algorithm behind {topic} revealed.",
+                    f"Watch this before this video on {topic} gets taken down.",
+                ],
+                'pacing': 'Suspense, confidential tone, pattern interrupt.'
+            }
+        }
+
+        selected_style = style_frameworks.get(style, style_frameworks['hormozi'])
+        hooks = selected_style['hooks']
+
+        clean_tag = ''.join(e for e in topic if e.isalnum())
+        hashtags = [
+            f"#{clean_tag}",
+            f"#{clean_tag}Tips",
+            "#Shorts",
+            "#Viral",
+            "#ContentCreator",
+            "#GrowthHacks",
+            "#FYP",
+            "#Trending2026",
+            "#AIClips"
+        ]
+
+        titles = [
+            f"The Untold Secret To {topic} (Watch Till End)",
+            f"How I Mastered {topic} in 48 Hours 🤯",
+            f"Stop Doing {topic} Like This! (Fix It Fast)",
+            f"3 {topic} Hacks That Feel Illegal To Know",
+            f"Why 99% Of People Fail At {topic} in 2026"
+        ]
+
+        script_segments = [
+            {
+                "time": "0:00 - 0:03",
+                "label": "⚡ The 3-Sec Pattern Interrupt Hook",
+                "content": hooks[0],
+                "b_roll": "Rapid zoom-in on face or dynamic text pop with high contrast sound effect."
+            },
+            {
+                "time": "0:03 - 0:15",
+                "label": "🔥 Agitate The Core Pain / Curiosity",
+                "content": f"Most creators think {topic} takes months of endless grind. But the real reason you're stuck is that you're focusing on the wrong lever.",
+                "b_roll": "Fast split-screen screen capture or animated meme showing frustration."
+            },
+            {
+                "time": "0:15 - 0:35",
+                "label": "💡 The High-Value Breakthrough (3 Step Method)",
+                "content": f"Step 1: Eliminate the manual friction. Step 2: Leverage AI-powered automation to 10x your output. Step 3: Double down on the top 20% that actually drives 80% of your results in {topic}.",
+                "b_roll": "Kinetic typography with bold highlight keywords and vibrant animated icons."
+            },
+            {
+                "time": "0:35 - 0:45",
+                "label": "🎯 Seamless Loop Call To Action",
+                "content": f"Save this video right now before you forget, and drop a comment below with your biggest question on {topic}. Which is why...",
+                "b_roll": "Save bookmark animation with pointing gesture and seamless audio loop."
+            }
+        ]
+
+        return jsonify({
+            'success': True,
+            'topic': topic,
+            'style': style,
+            'duration': duration,
+            'platform': target_platform,
+            'titles': titles,
+            'hooks': hooks,
+            'hashtags': hashtags,
+            'script_breakdown': script_segments,
+            'full_script': f"HOOK:\n{hooks[0]}\n\nBODY:\nMost creators think {topic} takes months of endless grind. But the real reason you're stuck is that you're focusing on the wrong lever.\n\nStep 1: Eliminate the friction.\nStep 2: Leverage AI-powered automation to 10x output.\nStep 3: Double down on the top 20% that drives 80% results.\n\nCTA:\nSave this video right now and drop a comment on {topic}!"
+        }), 200
+
+    except Exception as e:
+        log(f'ERROR in generate_script_hooks: {str(e)}')
+        return jsonify({'error': f'Failed to generate viral script: {str(e)}'}), 500
+

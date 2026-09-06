@@ -11,7 +11,7 @@ ALLOWED_PROJECT_TYPES = {'clips', 'full_video'}
 
 DEFAULT_CONFIG = {
     'aspect_ratio': '9:16',
-    'summary_length': 'Short',
+    'summary_length': 'Detailed',
     'text_overlay_font': 'Font',
     'text_style_primary': 'Modern',
     'text_style_secondary': 'Modern/Classic/Glow',

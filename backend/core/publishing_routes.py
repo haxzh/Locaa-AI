@@ -4,6 +4,7 @@ Multi-platform video publishing endpoints
 """
 import os
 import re
+from datetime import datetime
 
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
@@ -15,6 +16,119 @@ from core.multi_platform_publisher import MultiPlatformPublisher
 from config import Config
 
 publishing_bp = Blueprint('publishing', __name__, url_prefix='/api/publish')
+
+
+PLATFORM_KEYS = ('youtube', 'instagram', 'facebook', 'tiktok')
+
+
+def _has_legacy_youtube_connection(user):
+    """Compatibility fallback for legacy YouTube connection flow."""
+    if not user:
+        return False
+
+    if (user.youtube_channel_id or '').strip():
+        return True
+
+    legacy_token_path = os.path.join(Config.BASE_DIR, 'backend', 'credentials', 'token.pickle')
+    return os.path.exists(legacy_token_path)
+
+
+def _normalize_plan_tier(raw_tier):
+    """Normalize varied plan names to free/pro/business buckets."""
+    tier = str(raw_tier or 'free').strip().lower()
+
+    if tier in ('free', 'starter', 'basic', 'trial'):
+        return 'free'
+    if tier in ('pro', 'pro creator', 'creator', 'professional'):
+        return 'pro'
+    if tier in ('business', 'enterprise', 'team'):
+        return 'business'
+    return 'free'
+
+
+def _empty_platform_stats():
+    return {platform: 0 for platform in PLATFORM_KEYS}
+
+
+def _merge_publish_results(stats, publish_results):
+    """Merge publisher result payload into per-platform success counters."""
+    merged = dict(stats or {})
+    for platform in PLATFORM_KEYS:
+        merged.setdefault(platform, 0)
+
+    if not isinstance(publish_results, dict):
+        return merged
+
+    for platform, result in publish_results.items():
+        if platform in merged and isinstance(result, dict) and result.get('success'):
+            merged[platform] += 1
+
+    return merged
+
+
+def _extract_youtube_video_ids(publish_results):
+    ids = []
+    if not isinstance(publish_results, dict):
+        return ids
+
+    youtube_result = publish_results.get('youtube')
+    if not isinstance(youtube_result, dict) or not youtube_result.get('success'):
+        return ids
+
+    video_id = youtube_result.get('video_id')
+    if isinstance(video_id, str) and video_id.strip():
+        ids.append(video_id.strip())
+    return ids
+
+
+def _merge_video_ids(existing_ids, new_ids):
+    merged = []
+    seen = set()
+
+    for value in (existing_ids or []) + (new_ids or []):
+        if not isinstance(value, str):
+            continue
+        key = value.strip()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        merged.append(key)
+
+    # Keep a bounded history per job to avoid unbounded JSON growth.
+    return merged[-25:]
+
+
+def _resolve_publish_video_path(job, preferred_path=None):
+    """Resolve a video file path for publishing based on job type."""
+    if preferred_path and os.path.exists(preferred_path):
+        return preferred_path
+
+    extra_config = job.get_clips_data() if job.get_clips_data() else {}
+    dubbed_path = extra_config.get('dubbed_video_path')
+    if job.processing_type == 'full_video' and dubbed_path and os.path.exists(dubbed_path):
+        return dubbed_path
+
+    base_dir = Config.BASE_DIR
+    target_dir = 'full_videos' if job.processing_type == 'full_video' else 'clips'
+    video_dir = os.path.join(base_dir, 'videos', target_dir)
+
+    if not os.path.isdir(video_dir):
+        return None
+
+    candidates = [
+        os.path.join(video_dir, file_name)
+        for file_name in os.listdir(video_dir)
+        if file_name.lower().endswith('.mp4')
+    ]
+
+    if not candidates:
+        return None
+
+    # Prefer filenames containing the source video id for a safer match.
+    id_matches = [path for path in candidates if job.video_id and job.video_id in os.path.basename(path)]
+    selected = id_matches if id_matches else candidates
+    selected.sort(key=os.path.getmtime, reverse=True)
+    return selected[0]
 
 @publishing_bp.route('/generate-metadata', methods=['POST'])
 @jwt_required()
@@ -181,12 +295,15 @@ def get_available_platforms():
     """
     try:
         current_user = get_current_user()
-        user_plan = current_user.subscription_tier
+        user_plan = _normalize_plan_tier(current_user.subscription_tier)
         
         connected = {
             row.provider
             for row in UserIntegration.query.filter_by(user_id=current_user.id, is_connected=True).all()
         }
+
+        if 'youtube' not in connected and _has_legacy_youtube_connection(current_user):
+            connected.add('youtube')
 
         platforms = [
             {
@@ -268,7 +385,7 @@ def publish_job(job_id):
         metadata = data.get('metadata', {})
         
         # Check plan limits
-        user_plan = current_user.subscription_tier
+        user_plan = _normalize_plan_tier(current_user.subscription_tier)
         allowed_platforms = {
             'free': ['youtube'],
             'pro': ['youtube', 'instagram', 'facebook'],
@@ -285,18 +402,10 @@ def publish_job(job_id):
         clips_data = job.get_clips_data()
         
         if job.processing_type == 'full_video':
-            # Publish full video
-            video_path = os.path.join(
-                Config.FULL_VIDEOS_FOLDER,
-                f"{job.video_id}_dubbed.mp4" # Basic assume fallback
-            )
-            
-            # Check the dubbed path properly if exists
+            video_path = _resolve_publish_video_path(job, preferred_path=data.get('video_path'))
             extra_config = job.get_clips_data() if job.get_clips_data() else {}
-            if extra_config and extra_config.get('dubbed_video_path'):
-                 video_path = extra_config.get('dubbed_video_path')
 
-            if not os.path.exists(video_path):
+            if not video_path or not os.path.exists(video_path):
                 return jsonify({'error': 'Video file not found'}), 404
             
             # Prepare metadata
@@ -309,10 +418,21 @@ def publish_job(job_id):
             # Publish
             publisher = MultiPlatformPublisher(current_user.id)
             results = publisher.publish(video_path, platforms, full_metadata)
+
+            extra_config = job.get_clips_data() if job.get_clips_data() else {}
+            base_stats = extra_config.get('publish_platform_stats') if isinstance(extra_config, dict) else None
+            platform_stats = _merge_publish_results(base_stats or _empty_platform_stats(), results)
+            youtube_ids = _extract_youtube_video_ids(results)
+            stored_youtube_ids = extra_config.get('youtube_video_ids') if isinstance(extra_config, dict) else []
+            extra_config['publish_platform_stats'] = platform_stats
+            extra_config['youtube_video_ids'] = _merge_video_ids(stored_youtube_ids, youtube_ids)
+            job.set_clips_data(extra_config)
             
             # Update job
             job.youtube_uploaded = 'youtube' in results and results['youtube'].get('success')
             job.instagram_uploaded = 'instagram' in results and results['instagram'].get('success')
+            job.last_published_at = datetime.utcnow()
+            job.clips_published = sum(platform_stats.values())
             db.session.commit()
             
             return jsonify({
@@ -359,6 +479,24 @@ def publish_job(job_id):
                     })
                 except Exception as clip_err:
                     log(f"Error publishing {clip_path}: {str(clip_err)}")
+
+            extra_config = job.get_clips_data() if job.get_clips_data() else {}
+            base_stats = extra_config.get('publish_platform_stats') if isinstance(extra_config, dict) else None
+            platform_stats = base_stats or _empty_platform_stats()
+            gathered_youtube_ids = []
+            for row in results:
+                platform_stats = _merge_publish_results(platform_stats, row.get('results'))
+                gathered_youtube_ids.extend(_extract_youtube_video_ids(row.get('results')))
+
+            stored_youtube_ids = extra_config.get('youtube_video_ids') if isinstance(extra_config, dict) else []
+            extra_config['publish_platform_stats'] = platform_stats
+            extra_config['youtube_video_ids'] = _merge_video_ids(stored_youtube_ids, gathered_youtube_ids)
+            job.set_clips_data(extra_config)
+            job.youtube_uploaded = platform_stats.get('youtube', 0) > 0
+            job.instagram_uploaded = platform_stats.get('instagram', 0) > 0
+            job.last_published_at = datetime.utcnow() if results else job.last_published_at
+            job.clips_published = sum(platform_stats.values())
+            db.session.commit()
             
             return jsonify({
                 'success': True,

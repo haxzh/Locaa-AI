@@ -1,7 +1,30 @@
+# Python virtual environments & bytecode
 .venv/
 venv/
+ENV/
+env/
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+
+# Node & Frontend builds
+node_modules/
+dist/
+build/
+.next/
+out/
+.cache/
+
+# Databases & Credentials
+*.db
+*.sqlite
+*.sqlite3
+*.pickle
+instance/
+backend/instance/
+backend/credentials/
+credentials/
 
 # Environment secrets
 *.env
@@ -9,3 +32,46 @@ __pycache__/
 .env.*
 backend/.env
 backend/.env.production
+backend/.env.local
+frontend/.env
+frontend/.env.local
+
+# Media & Generated Output Directories
+videos/
+downloads/
+output/
+backend/downloads/
+backend/videos/
+backend/output/
+backend/temp/
+backend/uploads/
+
+# Large media files
+*.mp4
+*.mp3
+*.wav
+*.part
+*.ytdl
+*.webm
+*.mkv
+*.avi
+*.mov
+*.flv
+*.part-Frag*
+*.srt
+
+# Logs & Diagnostics
+*.log
+logs/
+backend/logs/
+compileall.log
+build.log
+
+# IDE & Editor artifacts
+.vscode/
+.idea/
+.refact/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

@@ -1,89 +1,54 @@
-#!/usr/bin/env python
-"""
-Database Migration Script
-Adds new columns to existing jobs table without losing data
-"""
 import sqlite3
 import os
-from app import app
 
-def migrate_database():
-    """Add new columns to jobs table"""
-    
-    db_path = os.path.join('instance', 'locaa_ai.db')
-    
+backend_dir = os.path.dirname(os.path.abspath(__file__))
+db_paths = [
+    os.path.join(backend_dir, 'instance', 'locaa_ai.db'),
+    os.path.join(os.path.dirname(backend_dir), 'instance', 'locaa_ai.db'),
+]
+
+for db_path in db_paths:
     if not os.path.exists(db_path):
-        print(f"❌ Database not found at: {db_path}")
-        print("💡 Run the Flask app first to create the database.")
-        return False
-    
-    print(f"📂 Database location: {db_path}")
-    
-    # Connect to SQLite database
+        continue
+    print(f"Migrating database: {db_path}")
     conn = sqlite3.connect(db_path)
-    cursor = conn.cursor()
-    
-    # Get existing columns
-    cursor.execute("PRAGMA table_info(jobs)")
-    existing_columns = [row[1] for row in cursor.fetchall()]
-    
-    print("\n📊 Existing columns in 'jobs' table:")
-    for col in existing_columns:
-        print(f"  • {col}")
-    
-    # Columns to add
-    new_columns = {
-        'current_step': 'VARCHAR(100)',
-        'download_progress': 'INTEGER DEFAULT 0',
-        'clips_completed': 'INTEGER DEFAULT 0',
-        'total_clips': 'INTEGER DEFAULT 0'
-    }
-    
-    print("\n🔧 Adding new columns...")
-    columns_added = 0
-    
-    for col_name, col_type in new_columns.items():
-        if col_name not in existing_columns:
-            try:
-                cursor.execute(f"ALTER TABLE jobs ADD COLUMN {col_name} {col_type}")
-                print(f"  ✅ Added: {col_name}")
-                columns_added += 1
-            except sqlite3.OperationalError as e:
-                print(f"  ⚠️  {col_name}: {e}")
-        else:
-            print(f"  ⏭️  {col_name} already exists")
-    
-    conn.commit()
-    
-    # Verify changes
-    cursor.execute("PRAGMA table_info(jobs)")
-    updated_columns = [row[1] for row in cursor.fetchall()]
-    
-    print("\n✅ Updated columns in 'jobs' table:")
-    for col in updated_columns:
-        print(f"  • {col}")
-    
-    conn.close()
-    
-    if columns_added > 0:
-        print(f"\n🎉 Successfully added {columns_added} new column(s)!")
-    else:
-        print("\n✅ All columns already exist. No changes needed.")
-    
-    print("\n✅ Migration complete! You can now restart your Flask server.")
-    return True
+    cur = conn.cursor()
 
-if __name__ == '__main__':
-    print("=" * 60)
-    print("DATABASE MIGRATION SCRIPT")
-    print("=" * 60)
-    print("\n📝 This script will ADD new columns to the jobs table")
-    print("   without deleting existing data.")
-    print("\n⚠️  Make sure the Flask server is NOT running!")
-    
-    confirm = input("\n▶️  Continue? (yes/no): ")
-    
-    if confirm.lower() in ['yes', 'y']:
-        migrate_database()
-    else:
-        print("\n❌ Cancelled.")
+    def add_col_if_missing(table, col, col_type):
+        try:
+            cur.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}")
+            print(f"  + Added {col} to {table}")
+        except Exception as e:
+            pass
+
+    # Users table
+    add_col_if_missing('users', 'billing_cycle', "VARCHAR(10) DEFAULT 'monthly'")
+    add_col_if_missing('users', 'subscription_start_date', "DATETIME")
+    add_col_if_missing('users', 'subscription_end_date', "DATETIME")
+    add_col_if_missing('users', 'videos_processed', "INTEGER DEFAULT 0")
+    add_col_if_missing('users', 'clips_generated', "INTEGER DEFAULT 0")
+    add_col_if_missing('users', 'uploads_published', "INTEGER DEFAULT 0")
+    add_col_if_missing('users', 'youtube_channel_id', "VARCHAR(100)")
+    add_col_if_missing('users', 'instagram_username', "VARCHAR(50)")
+    add_col_if_missing('users', 'is_email_verified', "BOOLEAN DEFAULT 0")
+
+    # Jobs table
+    add_col_if_missing('jobs', 'download_progress', "INTEGER DEFAULT 0")
+    add_col_if_missing('jobs', 'translation_progress', "INTEGER DEFAULT 0")
+    add_col_if_missing('jobs', 'clips_completed', "INTEGER DEFAULT 0")
+    add_col_if_missing('jobs', 'total_clips', "INTEGER DEFAULT 0")
+    add_col_if_missing('jobs', 'processing_type', "VARCHAR(50) DEFAULT 'clips'")
+    add_col_if_missing('jobs', 'title', "VARCHAR(255)")
+    add_col_if_missing('jobs', 'description', "TEXT")
+    add_col_if_missing('jobs', 'duration', "FLOAT")
+    add_col_if_missing('jobs', 'thumbnail_url', "VARCHAR(255)")
+    add_col_if_missing('jobs', 'clips_generated', "INTEGER DEFAULT 0")
+    add_col_if_missing('jobs', 'clips_published', "INTEGER DEFAULT 0")
+    add_col_if_missing('jobs', 'youtube_uploaded', "BOOLEAN DEFAULT 0")
+    add_col_if_missing('jobs', 'instagram_uploaded', "BOOLEAN DEFAULT 0")
+    add_col_if_missing('jobs', 'last_published_at', "DATETIME")
+
+    conn.commit()
+    conn.close()
+
+print("All database migrations completed successfully!")

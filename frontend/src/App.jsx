@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { AnimatePresence } from 'framer-motion'
@@ -13,6 +13,11 @@ import Integrations from './components/Integrations'
 import ProjectSettings from './components/ProjectSettings'
 import BrandingStudio from './components/BrandingStudio'
 import CreateJob from './components/CreateJob'
+import ClipsPreview from './components/ClipsPreview'
+import VideosPage from './components/VideosPage'
+import ClipsPage from './components/ClipsPage'
+import EditorPage from './components/EditorPage'
+import AdvancedStudio from './components/AdvancedStudio'
 import TeamCollaboration from './components/TeamCollaboration'
 import SupportDocs from './components/SupportDocs'
 import AIGenerator from './components/AIGenerator'
@@ -23,6 +28,10 @@ import './index.css'
 // Internal component to handle route animations
 const AnimatedRoutes = () => {
   const location = useLocation()
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname])
 
   return (
     <AnimatePresence mode="wait">
@@ -43,6 +52,46 @@ const AnimatedRoutes = () => {
           element={
             <ProtectedRoute>
               <CreateJob />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/clips-preview"
+          element={
+            <ProtectedRoute>
+              <ClipsPreview />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/videos"
+          element={
+            <ProtectedRoute>
+              <VideosPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/clips"
+          element={
+            <ProtectedRoute>
+              <ClipsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/editor"
+          element={
+            <ProtectedRoute>
+              <EditorPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/advanced"
+          element={
+            <ProtectedRoute>
+              <AdvancedStudio />
             </ProtectedRoute>
           }
         />
@@ -128,7 +177,9 @@ function App() {
   return (
     <Router>
       <AuthProvider>
-        <AnimatedRoutes />
+        <div className="app-shell">
+          <AnimatedRoutes />
+        </div>
       </AuthProvider>
     </Router>
   )

@@ -121,6 +121,7 @@ class Job(db.Model):
     # Detailed progress tracking
     current_step = db.Column(db.String(100))  # "Downloading video", "Generating clips", etc.
     download_progress = db.Column(db.Integer, default=0)  # 0-100
+    translation_progress = db.Column(db.Integer, default=0)  # 0-100
     clips_completed = db.Column(db.Integer, default=0)
     total_clips = db.Column(db.Integer, default=0)
     
@@ -159,6 +160,7 @@ class Job(db.Model):
             'progress': self.progress,
             'current_step': self.current_step,
             'download_progress': self.download_progress,
+            'translation_progress': self.translation_progress,
             'clips_completed': self.clips_completed,
             'total_clips': self.total_clips,
             'processing_type': self.processing_type,

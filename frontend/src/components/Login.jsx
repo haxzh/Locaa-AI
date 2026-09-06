@@ -1,551 +1,597 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { FaEnvelope, FaLock, FaSpinner, FaGoogle, FaEye, FaEyeSlash } from 'react-icons/fa'
+import {
+  FaEnvelope,
+  FaLock,
+  FaSpinner,
+  FaEye,
+  FaEyeSlash,
+  FaArrowRight,
+  FaCheckCircle,
+  FaExclamationTriangle,
+  FaMagic,
+  FaFilm,
+  FaGlobe,
+  FaShareAlt,
+  FaFire,
+  FaStar,
+  FaShieldAlt
+} from 'react-icons/fa'
 import { motion, AnimatePresence } from 'framer-motion'
 import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google'
-import '../index.css'
 
-// IMPORTANT: Replace this with your actual Google Client ID from Google Cloud Console
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com"
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com'
 
-const Login = () => {
-    const navigate = useNavigate()
-    const { login, loginOtp, loginGoogle, error } = useAuth()
-    const hasGoogleClientId = GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_ID.includes('YOUR_GOOGLE_CLIENT_ID')
-    const productHighlights = [
-        { icon: '🎯', title: 'Smart AI Clipping', desc: 'Finds the most viral moments from long-form video', color: 'text-primary-400', bg: 'bg-primary-500/10 border-primary-500/10' },
-        { icon: '🌍', title: '50+ Language Reach', desc: 'Translate, dub and subtitle content for global growth', color: 'text-blue-400', bg: 'bg-blue-500/10 border-blue-500/10' },
-        { icon: '📱', title: 'Publish Everywhere', desc: 'Ship to YouTube, Instagram, TikTok and Facebook fast', color: 'text-purple-400', bg: 'bg-purple-500/10 border-purple-500/10' },
-        { icon: '⚡', title: 'Creator Speed', desc: 'Replace hours of editing with one streamlined workflow', color: 'text-orange-400', bg: 'bg-orange-500/10 border-orange-500/10' },
-    ]
-    const trustPills = ['12k+ creators', '98% satisfaction', '4-click workflow']
+export default function Login() {
+  const navigate = useNavigate()
+  const { login, loginOtp, loginGoogle, error } = useAuth()
+  const hasGoogleClientId = GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_ID.includes('YOUR_GOOGLE_CLIENT_ID')
 
-    // UI State Toggles
-    const [loginMethod, setLoginMethod] = useState('password'); // 'password' or 'otp'
-    const [otpSent, setOtpSent] = useState(false);
+  // Auth Method: 'password' or 'otp'
+  const [loginMethod, setLoginMethod] = useState('password')
+  const [otpSent, setOtpSent] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [rememberMe, setRememberMe] = useState(true)
+  const [loading, setLoading] = useState(false)
+  const [localError, setLocalError] = useState(null)
+  const [successMessage, setSuccessMessage] = useState(null)
 
-    const [showPassword, setShowPassword] = useState(false)
-    const [rememberMe, setRememberMe] = useState(false)
-    const [loading, setLoading] = useState(false)
-    const [localError, setLocalError] = useState(null)
-    const [successMessage, setSuccessMessage] = useState(null)
+  const [formData, setFormData] = useState({
+    email: localStorage.getItem('rememberedEmail') || '',
+    password: '',
+    otp: ''
+  })
 
-    const [formData, setFormData] = useState({
-        email: localStorage.getItem('rememberedEmail') || '',
-        password: '',
-        otp: ''
-    })
+  const handleChange = (e) => {
+    const { name, value } = e.target
+    setFormData((prev) => ({ ...prev, [name]: value }))
+    setLocalError(null)
+  }
 
-    const handleChange = (e) => {
-        const { name, value } = e.target
-        setFormData(prev => ({ ...prev, [name]: value }))
-        setLocalError(null)
+  const handleRememberMe = () => {
+    if (rememberMe) {
+      localStorage.setItem('rememberedEmail', formData.email)
+    } else {
+      localStorage.removeItem('rememberedEmail')
+    }
+  }
+
+  // Standard Password Login
+  const handleLogin = async (e) => {
+    e.preventDefault()
+    setLocalError(null)
+    setLoading(true)
+
+    if (!formData.email || !formData.password) {
+      setLocalError('Please enter both email and password')
+      setLoading(false)
+      return
     }
 
-    // Standard Password Login
-    const handleLogin = async (e) => {
-        e.preventDefault()
-        setLocalError(null)
-        setLoading(true)
+    const result = await login(formData.email, formData.password)
+    if (result.success) {
+      handleRememberMe()
+      navigate('/dashboard')
+    } else {
+      setLocalError(result.error || 'Invalid credentials. Please check and try again.')
+    }
+    setLoading(false)
+  }
 
-        if (!formData.email || !formData.password) {
-            setLocalError('Please enter email and password')
-            setLoading(false)
-            return
-        }
+  // Request OTP
+  const handleSendOtp = async (e) => {
+    e.preventDefault()
+    setLocalError(null)
+    setLoading(true)
 
-        const result = await login(formData.email, formData.password)
+    if (!formData.email) {
+      setLocalError('Please enter your email to receive an OTP')
+      setLoading(false)
+      return
+    }
 
-        if (result.success) {
-            handleRememberMe()
-            navigate('/dashboard')
-        } else {
-            setLocalError(result.error || 'Login failed')
-        }
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'}/api/auth/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: formData.email, type: 'login' })
+      })
+
+      const data = await response.json()
+      if (response.ok) {
+        setOtpSent(true)
+        setSuccessMessage('6-digit login OTP sent to your inbox!')
+      } else {
+        setLocalError(data.error || 'Failed to send OTP code')
+      }
+    } catch {
+      setLocalError('Network error connecting to backend server.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Verify OTP
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault()
+    setLocalError(null)
+    setLoading(true)
+
+    if (!formData.otp || formData.otp.length !== 6) {
+      setLocalError('Please enter the 6-digit OTP code')
+      setLoading(false)
+      return
+    }
+
+    try {
+      const otpResponse = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'}/api/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: formData.email, otp_code: formData.otp })
+      })
+
+      const otpData = await otpResponse.json()
+      if (!otpResponse.ok) {
+        setLocalError(otpData.error || 'Invalid or expired OTP code')
         setLoading(false)
+        return
+      }
+
+      const loginResult = await loginOtp(formData.email)
+      if (loginResult.success) {
+        handleRememberMe()
+        navigate('/dashboard')
+      } else {
+        setLocalError(loginResult.error || 'Failed to establish login session.')
+      }
+    } catch {
+      setLocalError('Network error during verification.')
+    } finally {
+      setLoading(false)
     }
+  }
 
-    // Request OTP via email for login
-    const handleSendOtp = async (e) => {
-        e.preventDefault()
-        setLocalError(null)
-        setLoading(true)
-
-        if (!formData.email) {
-            setLocalError('Please enter your email to receive an OTP')
-            setLoading(false)
-            return
-        }
-
-        try {
-            const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/send-otp`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: formData.email, type: 'login' })
-            })
-
-            const data = await response.json()
-
-            if (response.ok) {
-                setOtpSent(true)
-                setSuccessMessage("OTP sent to your email! (Valid for 10 minutes)")
-            } else {
-                setLocalError(data.error || 'Failed to send OTP')
-            }
-        } catch (err) {
-            setLocalError('Network error connecting to server.')
-        } finally {
-            setLoading(false)
-        }
+  // Google OAuth
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setLoading(true)
+    setLocalError(null)
+    try {
+      const result = await loginGoogle(credentialResponse.credential)
+      if (result.success) {
+        navigate('/dashboard')
+      } else {
+        setLocalError(result.error || 'Google Login was unsuccessful.')
+      }
+    } catch {
+      setLocalError('Failed to process Google Authentication.')
+    } finally {
+      setLoading(false)
     }
+  }
 
-    // Verify OTP and Authenticate
-    const handleVerifyOtp = async (e) => {
-        e.preventDefault()
-        setLocalError(null)
-        setLoading(true)
+  const featurePills = [
+    { icon: FaMagic, title: 'AI Viral Detection', desc: 'Auto-detects high-retention moments from transcripts', color: 'text-cyan-400', border: 'border-cyan-500/20 bg-cyan-500/10' },
+    { icon: FaFilm, title: 'Smart 9:16 Vertical Slicing', desc: 'Auto-reframes face camera with dynamic zoom cuts', color: 'text-teal-400', border: 'border-teal-500/20 bg-teal-500/10' },
+    { icon: FaGlobe, title: '50+ Neural Voice Dubbing', desc: 'Faster-Whisper + Edge-TTS multilingual localization', color: 'text-purple-400', border: 'border-purple-500/20 bg-purple-500/10' },
+    { icon: FaShareAlt, title: '1-Click Multi-Publishing', desc: 'Instant queue to YouTube Shorts, Reels & TikTok', color: 'text-amber-400', border: 'border-amber-500/20 bg-amber-500/10' }
+  ]
 
-        if (!formData.otp || formData.otp.length !== 6) {
-            setLocalError('Please enter the 6-digit OTP')
-            setLoading(false)
-            return
-        }
+  const inputClass = "w-full rounded-2xl border border-white/15 bg-[#0B1220] py-3.5 pl-11 pr-4 text-sm text-white placeholder-white/35 focus:bg-[#0F172A] focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20 transition-all shadow-inner"
 
-        try {
-            // Step 1: Verify OTP
-            const otpResponse = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/verify-otp`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: formData.email, otp_code: formData.otp })
-            })
+  return (
+    <div className="min-h-screen bg-[#040711] text-white flex items-center justify-center p-4 sm:p-6 lg:p-8 relative overflow-hidden font-sans selection:bg-cyan-500/30 selection:text-cyan-200">
+      {/* Aurora Ambient Glow Effects */}
+      <div className="absolute -top-40 -left-40 w-[600px] h-[600px] bg-cyan-500/15 rounded-full blur-[140px] pointer-events-none" />
+      <div className="absolute -bottom-40 -right-40 w-[650px] h-[650px] bg-purple-600/15 rounded-full blur-[150px] pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-teal-500/10 rounded-full blur-[180px] pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(#ffffff0a_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" />
 
-            const otpData = await otpResponse.json()
+      {/* Main Glass Shell */}
+      <motion.div
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.5, ease: 'easeOut' }}
+        className="w-full max-w-6xl rounded-[2.5rem] border border-white/10 bg-[#090E1A]/90 backdrop-blur-2xl shadow-2xl overflow-hidden relative z-10 grid grid-cols-1 lg:grid-cols-12"
+      >
+        {/* ======================= LEFT HERO SHOWCASE PANEL ======================= */}
+        <div className="lg:col-span-6 p-8 sm:p-12 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-[#0B1220] via-[#090E1A] to-[#0D1527] border-b lg:border-b-0 lg:border-r border-white/10">
+          <div className="absolute top-0 right-0 w-80 h-80 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute bottom-0 left-0 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
 
-            if (!otpResponse.ok) {
-                setLocalError(otpData.error || 'Invalid OTP code')
-                setLoading(false)
-                return
-            }
-
-            // Step 2: Actually login using custom AuthContext
-            const loginResult = await loginOtp(formData.email)
-            if (loginResult.success) {
-                handleRememberMe()
-                navigate('/dashboard')
-            } else {
-                setLocalError(loginResult.error || 'Failed to generate sign-in session.')
-            }
-
-        } catch (err) {
-            setLocalError('Network error during OTP validation.')
-        } finally {
-            setLoading(false)
-        }
-    }
-
-    // Google OAuth Callbacks
-    const handleGoogleSuccess = async (credentialResponse) => {
-        setLoading(true)
-        setLocalError(null)
-
-        try {
-            // Assume loginGoogle exists in AuthContext which hands off credential to backend /api/oauth/google
-            const result = await loginGoogle(credentialResponse.credential)
-            if (result.success) {
-                navigate('/dashboard')
-            } else {
-                setLocalError(result.error || 'Google Login Failed on Server.')
-            }
-        } catch (err) {
-            setLocalError('Failed to process Google login.')
-        } finally {
-            setLoading(false)
-        }
-    }
-
-    const handleGoogleFailure = () => {
-        setLocalError("Google Sign-In was closed or failed.")
-    }
-
-    const handleRememberMe = () => {
-        if (rememberMe) {
-            localStorage.setItem('rememberedEmail', formData.email)
-        } else {
-            localStorage.removeItem('rememberedEmail')
-        }
-    }
-
-    const pageVariants = {
-        initial: { opacity: 0, y: 20 },
-        animate: { opacity: 1, y: 0, transition: { duration: 0.5, ease: 'easeOut' } },
-        exit: { opacity: 0, y: -20, transition: { duration: 0.3 } }
-    };
-
-    return (
-            <motion.div
-                className="min-h-screen flex items-center justify-center p-4 md:p-6 bg-dark-900 relative overflow-hidden"
-                variants={pageVariants}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-            >
-                {/* Ambient Background Blobs */}
-                <div className="absolute top-0 left-0 w-[700px] h-[700px] bg-primary-500/10 rounded-full filter blur-[140px] animate-blob pointer-events-none" />
-                <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-blue-500/10 rounded-full filter blur-[120px] animate-blob pointer-events-none" style={{ animationDelay: '3s' }} />
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-purple-500/8 rounded-full filter blur-[100px] animate-blob pointer-events-none" style={{ animationDelay: '6s' }} />
-                {/* Grid dots */}
-                <div className="absolute inset-0 bg-grid-dots opacity-20 pointer-events-none" />
-
-                <div className="glass-panel flex flex-col md:flex-row w-full max-w-5xl overflow-hidden relative z-10 shadow-2xl">
-                    {/* ── Left Section ── Premium Brand Panel */}
-                    <div className="hidden md:flex md:w-[48%] flex-col justify-between relative overflow-hidden"
-                        style={{ background: 'linear-gradient(135deg, #0d1424 0%, #0B0F19 60%, #0d1424 100%)' }}>
-                        {/* Decorative glow top-left */}
-                        <div className="absolute top-0 left-0 w-64 h-64 bg-primary-500/15 rounded-full filter blur-[60px] pointer-events-none" />
-                        <div className="absolute bottom-0 right-0 w-48 h-48 bg-blue-500/15 rounded-full filter blur-[60px] pointer-events-none" />
-                        <div className="absolute inset-0 border-r border-white/5 pointer-events-none" />
-
-                        <div className="relative z-10 p-10 flex flex-col h-full justify-between">
-                            {/* Top: Logo + Back link */}
-                            <div className="flex items-center justify-between mb-2">
-                                <Link to="/" className="flex items-center gap-2.5 group">
-                                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary-500 to-blue-500 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-primary-500/40 group-hover:shadow-primary-500/60 transition-shadow">L</div>
-                                    <span className="text-lg font-display font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary-400 to-blue-400">Locaa AI</span>
-                                </Link>
-                                <Link to="/" className="text-xs text-dark-500 hover:text-dark-300 transition-colors flex items-center gap-1">
-                                    ← Home
-                                </Link>
-                            </div>
-
-                            {/* Middle: Headline + features */}
-                            <motion.div
-                                initial={{ opacity: 0, x: -20 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                transition={{ delay: 0.2, duration: 0.6 }}
-                                className="flex-1 flex flex-col justify-center py-8"
-                            >
-                                <p className="text-xs font-semibold tracking-widest text-primary-400 uppercase mb-4">AI-Powered Video Platform</p>
-                                <h1 className="text-4xl font-display font-bold leading-tight mb-3">
-                                    <span className="bg-clip-text text-transparent bg-gradient-to-r from-primary-400 via-teal-300 to-blue-400">Turn Videos</span>
-                                    <br />
-                                    <span className="text-white">into Viral Shorts</span>
-                                </h1>
-                                <p className="text-sm text-dark-400 mb-8 leading-relaxed">
-                                    AI-powered clipping, dubbing, subtitles, and multi-platform publishing — all in one tool.
-                                </p>
-
-                                <div className="space-y-3">
-                                    {productHighlights.map((feat, i) => (
-                                        <motion.div
-                                            key={i}
-                                            initial={{ opacity: 0, x: -12 }}
-                                            animate={{ opacity: 1, x: 0 }}
-                                            transition={{ delay: 0.3 + i * 0.08 }}
-                                            className={`flex items-center gap-3 p-3 rounded-xl border ${feat.bg} backdrop-blur-sm hover:scale-[1.01] transition-transform cursor-default`}
-                                        >
-                                            <span className="text-lg flex-shrink-0">{feat.icon}</span>
-                                            <div>
-                                                <p className={`text-sm font-semibold ${feat.color}`}>{feat.title}</p>
-                                                <p className="text-xs text-dark-500">{feat.desc}</p>
-                                            </div>
-                                        </motion.div>
-                                    ))}
-                                </div>
-                            </motion.div>
-
-                            {/* Bottom: Stats + testimonial */}
-                            <motion.div
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ delay: 0.7 }}
-                                className="space-y-4"
-                            >
-                                {/* Mini stats */}
-                                <div className="grid grid-cols-3 gap-2">
-                                    {[
-                                        { val: '50K+', label: 'Clips' },
-                                        { val: '12K+', label: 'Creators' },
-                                        { val: '98%', label: 'Satisfaction' },
-                                    ].map((s, i) => (
-                                        <div key={i} className="text-center bg-dark-800/40 border border-white/5 rounded-xl py-2.5">
-                                            <p className="text-base font-bold font-display text-white">{s.val}</p>
-                                            <p className="text-xs text-dark-500">{s.label}</p>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                {/* Testimonial */}
-                                <div className="bg-dark-800/30 border border-white/5 rounded-xl p-4">
-                                    <div className="flex gap-0.5 mb-2">
-                                        {[...Array(5)].map((_, i) => <span key={i} className="text-yellow-400 text-xs">★</span>)}
-                                    </div>
-                                    <p className="text-xs text-dark-400 italic leading-relaxed mb-2">&ldquo;Locaa AI cut my editing time from 6 hours to 15 minutes. I grew from 2K to 80K followers in 3 months!&rdquo;</p>
-                                    <p className="text-xs text-dark-600">— Arjun S., YouTube Creator</p>
-                                </div>
-                            </motion.div>
-                        </div>
-                    </div>
-
-                    {/* Right Section - Form */}
-                    <div className="w-full md:w-[52%] p-6 sm:p-8 md:p-10 bg-dark-900/40 backdrop-blur-xl flex flex-col justify-center">
-                        <div className="mb-6">
-                            <span className="inline-flex items-center gap-2 rounded-full border border-primary-500/20 bg-primary-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-primary-300">
-                                <span className="h-2 w-2 rounded-full bg-primary-400 animate-pulse" />
-                                Creator Login
-                            </span>
-                        </div>
-
-                        <div className="mb-8 rounded-2xl border border-white/10 bg-dark-900/30 p-6 shadow-xl shadow-black/10">
-                            <div className="mb-5 flex flex-wrap gap-2">
-                                {trustPills.map((pill) => (
-                                    <span key={pill} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-medium text-dark-300">
-                                        {pill}
-                                    </span>
-                                ))}
-                            </div>
-
-                            <h2 className="text-3xl font-display font-bold text-white mb-2">Welcome back</h2>
-                            <p className="text-dark-400 leading-relaxed">Sign in to manage clips, publish faster, and keep your startup content engine running.</p>
-                        </div>
-
-                        {/* Login Method Toggle */}
-                        <div className="flex bg-dark-800/80 p-1 rounded-xl mb-6 border border-white/5">
-                            <button
-                                className={`flex-1 py-2.5 text-sm font-medium rounded-lg transition-all ${loginMethod === 'password' ? 'bg-primary-500 text-white shadow-lg shadow-primary-500/20' : 'text-dark-400 hover:text-white'}`}
-                                onClick={() => { setLoginMethod('password'); setLocalError(null); setSuccessMessage(null); }}
-                            >
-                                Use Password
-                            </button>
-                            <button
-                                className={`flex-1 py-2.5 text-sm font-medium rounded-lg transition-all ${loginMethod === 'otp' ? 'bg-primary-500 text-white shadow-lg shadow-primary-500/20' : 'text-dark-400 hover:text-white'}`}
-                                onClick={() => { setLoginMethod('otp'); setLocalError(null); setSuccessMessage(null); }}
-                            >
-                                Login with OTP
-                            </button>
-                        </div>
-
-                        {/* Alerts */}
-                        <AnimatePresence>
-                            {(error || localError) && (
-                                <motion.div
-                                    initial={{ opacity: 0, height: 0, scale: 0.95 }}
-                                    animate={{ opacity: 1, height: 'auto', scale: 1 }}
-                                    exit={{ opacity: 0, height: 0 }}
-                                    className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl mb-6 flex items-center gap-2 text-sm"
-                                >
-                                    <span>⚠️</span> {error || localError}
-                                </motion.div>
-                            )}
-                            {successMessage && (
-                                <motion.div
-                                    initial={{ opacity: 0, height: 0 }}
-                                    animate={{ opacity: 1, height: 'auto' }}
-                                    exit={{ opacity: 0, height: 0 }}
-                                    className="bg-green-500/10 border border-green-500/20 text-green-400 px-4 py-3 rounded-xl mb-6 flex items-center gap-2 text-sm"
-                                >
-                                    <span>✉️</span> {successMessage}
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-
-                        {/* ======================= PASSWORD LOGIN FORM ======================= */}
-                        {loginMethod === 'password' && (
-                            <form onSubmit={handleLogin} className="space-y-5 rounded-2xl border border-white/5 bg-dark-800/20 p-5 sm:p-6">
-                                <div className="space-y-1.5">
-                                    <label className="text-sm font-medium text-dark-50 ml-1">Email Address</label>
-                                    <div className="relative">
-                                        <FaEnvelope className="absolute top-1/2 left-4 -translate-y-1/2 text-dark-400" />
-                                        <input
-                                            type="email"
-                                            name="email"
-                                            value={formData.email}
-                                            onChange={handleChange}
-                                            placeholder="you@example.com"
-                                            disabled={loading}
-                                            className="input-premium pl-11"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <label className="text-sm font-medium text-dark-50 ml-1">Password</label>
-                                    <div className="relative">
-                                        <FaLock className="absolute top-1/2 left-4 -translate-y-1/2 text-dark-400" />
-                                        <input
-                                            type={showPassword ? "text" : "password"}
-                                            name="password"
-                                            value={formData.password}
-                                            onChange={handleChange}
-                                            placeholder="••••••••"
-                                            disabled={loading}
-                                            className="input-premium pl-11 pr-11"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute top-1/2 right-4 -translate-y-1/2 text-dark-400 hover:text-white transition-colors"
-                                        >
-                                            {showPassword ? <FaEyeSlash /> : <FaEye />}
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-center justify-between text-sm mt-2 mb-2">
-                                    <label className="flex items-center gap-2 cursor-pointer text-dark-400 hover:text-dark-50 transition-colors">
-                                        <input
-                                            type="checkbox"
-                                            checked={rememberMe}
-                                            onChange={(e) => setRememberMe(e.target.checked)}
-                                            className="w-4 h-4 rounded border-dark-600 bg-dark-800 text-primary-500 focus:ring-primary-500/50 focus:ring-offset-dark-900"
-                                        />
-                                        Remember me
-                                    </label>
-                                    <Link to="/forgot-password" className="text-primary-400 hover:text-primary-300 font-medium transition-colors">
-                                        Forgot password?
-                                    </Link>
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    className="btn-primary w-full flex justify-center items-center gap-2 mt-4 shadow-primary"
-                                    disabled={loading}
-                                >
-                                    {loading ? <><FaSpinner className="animate-spin" /> Signing in...</> : 'Sign In Securely'}
-                                </button>
-
-                                <div className="grid grid-cols-3 gap-2 pt-2 text-center">
-                                    <div className="rounded-xl border border-white/5 bg-dark-900/30 py-2">
-                                        <p className="text-sm font-semibold text-white">2 min</p>
-                                        <p className="text-[11px] text-dark-500">setup time</p>
-                                    </div>
-                                    <div className="rounded-xl border border-white/5 bg-dark-900/30 py-2">
-                                        <p className="text-sm font-semibold text-white">1 click</p>
-                                        <p className="text-[11px] text-dark-500">publish flow</p>
-                                    </div>
-                                    <div className="rounded-xl border border-white/5 bg-dark-900/30 py-2">
-                                        <p className="text-sm font-semibold text-white">24/7</p>
-                                        <p className="text-[11px] text-dark-500">automation</p>
-                                    </div>
-                                </div>
-                            </form>
-                        )}
-
-                        {/* ======================= OTP LOGIN FORM ======================= */}
-                        {loginMethod === 'otp' && (
-                            <div className="space-y-5 rounded-2xl border border-white/5 bg-dark-800/20 p-5 sm:p-6">
-                                <div className="space-y-1.5">
-                                    <label className="text-sm font-medium text-dark-50 ml-1">Email Address</label>
-                                    <div className="relative">
-                                        <FaEnvelope className="absolute top-1/2 left-4 -translate-y-1/2 text-dark-400" />
-                                        <input
-                                            type="email"
-                                            name="email"
-                                            value={formData.email}
-                                            onChange={handleChange}
-                                            placeholder="you@example.com"
-                                            disabled={loading || otpSent}
-                                            className="input-premium pl-11"
-                                        />
-                                    </div>
-                                </div>
-
-                                {!otpSent ? (
-                                    <button
-                                        onClick={handleSendOtp}
-                                        className="btn-secondary w-full flex justify-center items-center gap-2 mt-4"
-                                        disabled={loading || !formData.email}
-                                    >
-                                        {loading ? <><FaSpinner className="animate-spin" /> Sending Code...</> : 'Send Login Code'}
-                                    </button>
-                                ) : (
-                                    <form onSubmit={handleVerifyOtp} className="space-y-5">
-                                        <motion.div
-                                            initial={{ opacity: 0, y: 10 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            className="space-y-1.5 mt-4"
-                                        >
-                                            <label className="text-sm font-medium text-dark-50 ml-1">6-Digit OTP</label>
-                                            <div className="relative">
-                                                <input
-                                                    type="text"
-                                                    name="otp"
-                                                    value={formData.otp}
-                                                    onChange={handleChange}
-                                                    placeholder="123456"
-                                                    maxLength="6"
-                                                    disabled={loading}
-                                                    className="input-premium font-display tracking-[0.5em] text-center text-xl py-3"
-                                                />
-                                            </div>
-                                        </motion.div>
-
-                                        <button
-                                            type="submit"
-                                            className="btn-primary w-full flex justify-center items-center gap-2 mt-4 shadow-primary"
-                                            disabled={loading || formData.otp.length !== 6}
-                                        >
-                                            {loading ? <><FaSpinner className="animate-spin" /> Verifying...</> : 'Verify & Login'}
-                                        </button>
-
-                                        <p className="text-center text-sm text-dark-400 mt-4">
-                                            Didn&apos;t receive it? <button type="button" onClick={handleSendOtp} className="text-primary-400 font-semibold hover:text-primary-300">Resend Code</button>
-                                            <br />
-                                            <button type="button" onClick={() => setOtpSent(false)} className="text-sm mt-3 hover:text-white">Change Email Address</button>
-                                        </p>
-                                    </form>
-                                )}
-                            </div>
-                        )}
-
-                        {/* Google Login Separator */}
-                        <div className="my-8 flex items-center">
-                            <div className="flex-1 h-px bg-white/10"></div>
-                            <span className="px-4 text-sm text-dark-400 font-medium">OR</span>
-                            <div className="flex-1 h-px bg-white/10"></div>
-                        </div>
-
-                        {/* Google OAuth Button Element */}
-                        <div className="flex justify-center w-full">
-                            <div className="w-full relative shadow-lg rounded-xl overflow-hidden hover:opacity-90 transition-opacity">
-                                {hasGoogleClientId ? (
-                                    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-                                        <GoogleLogin
-                                            onSuccess={handleGoogleSuccess}
-                                            onError={handleGoogleFailure}
-                                            theme="filled_black"
-                                            size="large"
-                                            width="100%"
-                                            text="continue_with"
-                                            shape="rectangular"
-                                        />
-                                    </GoogleOAuthProvider>
-                                ) : (
-                                    <button
-                                        type="button"
-                                        disabled
-                                        className="w-full py-3 rounded-xl border border-white/10 text-dark-400 bg-dark-800/60"
-                                    >
-                                        Add VITE_GOOGLE_CLIENT_ID to enable Google Login
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <p className="text-center mt-8 text-dark-400 text-sm">
-                            Don&apos;t have an account?{' '}
-                            <Link to="/register" className="text-primary-400 hover:text-primary-300 font-semibold transition-colors">
-                                Sign up for free
-                            </Link>
-                        </p>
-
-                        <p className="mt-4 text-center text-xs text-dark-600">
-                            Secure login with encrypted sessions and startup-ready access controls.
-                        </p>
-                    </div>
+          {/* Brand Header */}
+          <div className="relative z-10 space-y-6">
+            <div className="flex items-center justify-between">
+              <Link to="/" className="flex items-center gap-3 group">
+                <div className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-tr from-cyan-500 to-teal-400 text-dark-950 font-bold shadow-lg shadow-cyan-500/30 group-hover:scale-105 transition-transform">
+                  <span className="text-xl font-black text-black">L</span>
+                  <div className="absolute -inset-1 rounded-2xl bg-cyan-400 opacity-40 blur-sm -z-10 group-hover:opacity-70 transition-opacity" />
                 </div>
-            </motion.div>
-    )
-}
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-display text-2xl font-black tracking-tight text-white">Locaa</span>
+                    <span className="bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 bg-clip-text text-2xl font-black text-transparent">AI</span>
+                  </div>
+                  <p className="text-[10px] uppercase font-bold tracking-widest text-cyan-300/80">Creator Studio Pro</p>
+                </div>
+              </Link>
 
-export default Login
+              <Link
+                to="/"
+                className="text-xs text-white/60 hover:text-cyan-300 font-semibold transition-colors flex items-center gap-1 bg-white/5 px-3 py-1.5 rounded-full border border-white/10"
+              >
+                ← Back to Home
+              </Link>
+            </div>
+
+            {/* Headline */}
+            <div className="space-y-2 pt-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-1 text-xs font-bold text-cyan-300 uppercase tracking-wider">
+                <FaFire className="text-amber-400" /> AI Video Repurposing 2.0
+              </div>
+              <h1 className="text-3xl sm:text-4xl font-display font-black text-white leading-tight">
+                Turn 1 Long Video into{' '}
+                <span className="bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 bg-clip-text text-transparent">
+                  10+ Viral Shorts
+                </span>
+              </h1>
+              <p className="text-xs sm:text-sm text-white/60 leading-relaxed">
+                Automated transcription, viral moment detection, animated kinetic subtitles, voice dubbing, and instant multi-platform publishing.
+              </p>
+            </div>
+
+            {/* Feature Cards Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              {featurePills.map((pill, i) => {
+                const Icon = pill.icon
+                return (
+                  <div
+                    key={i}
+                    className={`rounded-2xl border p-3.5 backdrop-blur-md transition-all hover:scale-[1.02] ${pill.border}`}
+                  >
+                    <div className="flex items-center gap-2.5 mb-1">
+                      <Icon className={`text-base ${pill.color}`} />
+                      <span className="text-xs font-bold text-white">{pill.title}</span>
+                    </div>
+                    <p className="text-[11px] text-white/50 leading-snug">{pill.desc}</p>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Social Proof Footer */}
+          <div className="relative z-10 pt-8 mt-6 border-t border-white/10 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex -space-x-2">
+                {[
+                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+                  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
+                  'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
+                  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80'
+                ].map((src, idx) => (
+                  <img
+                    key={idx}
+                    src={src}
+                    alt="Creator avatar"
+                    className="h-8 w-8 rounded-full border-2 border-dark-950 object-cover shadow-md"
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-1 text-amber-400 text-xs">
+                {[...Array(5)].map((_, idx) => (
+                  <FaStar key={idx} />
+                ))}
+                <span className="font-bold text-white text-xs ml-1">4.9/5.0</span>
+              </div>
+            </div>
+            <p className="text-xs text-white/50">
+              Trusted by <span className="text-cyan-300 font-bold">15,000+ creators</span>, agencies, and media companies worldwide.
+            </p>
+          </div>
+        </div>
+
+        {/* ======================= RIGHT AUTH FORM PANEL ======================= */}
+        <div className="lg:col-span-6 p-8 sm:p-12 flex flex-col justify-center bg-[#070B14]/95 backdrop-blur-2xl">
+          <div className="max-w-md mx-auto w-full space-y-6">
+            {/* Header */}
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  Secure Workspace Access
+                </span>
+              </div>
+              <h2 className="text-3xl font-display font-bold text-white tracking-tight">Welcome Back</h2>
+              <p className="text-xs text-white/60 mt-1">Sign in to your account to manage your video processing pipelines</p>
+            </div>
+
+            {/* Method Tabs */}
+            <div className="flex rounded-2xl bg-white/5 p-1.5 border border-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMethod('password')
+                  setLocalError(null)
+                  setSuccessMessage(null)
+                }}
+                className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all duration-200 cursor-pointer ${
+                  loginMethod === 'password'
+                    ? 'bg-gradient-to-r from-cyan-500 to-teal-400 text-dark-950 shadow-lg shadow-cyan-500/25'
+                    : 'text-white/60 hover:text-white'
+                }`}
+              >
+                Password Login
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMethod('otp')
+                  setLocalError(null)
+                  setSuccessMessage(null)
+                }}
+                className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all duration-200 cursor-pointer ${
+                  loginMethod === 'otp'
+                    ? 'bg-gradient-to-r from-cyan-500 to-teal-400 text-dark-950 shadow-lg shadow-cyan-500/25'
+                    : 'text-white/60 hover:text-white'
+                }`}
+              >
+                1-Click OTP Login
+              </button>
+            </div>
+
+            {/* Alert Notifications */}
+            <AnimatePresence>
+              {(error || localError) && (
+                <motion.div
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  className="flex items-center gap-2.5 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-medium text-red-400"
+                >
+                  <FaExclamationTriangle className="text-sm shrink-0" />
+                  <span>{error || localError}</span>
+                </motion.div>
+              )}
+              {successMessage && (
+                <motion.div
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-400"
+                >
+                  <FaCheckCircle className="text-sm shrink-0" />
+                  <span>{successMessage}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* METHOD 1: PASSWORD FORM */}
+            {loginMethod === 'password' && (
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-white/70">
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <FaEnvelope className="absolute top-1/2 left-4 -translate-y-1/2 text-cyan-400/70 pointer-events-none z-10" />
+                    <input
+                      type="email"
+                      name="email"
+                      value={formData.email}
+                      onChange={handleChange}
+                      placeholder="creator@locaa.ai"
+                      disabled={loading}
+                      required
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-white/70">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <FaLock className="absolute top-1/2 left-4 -translate-y-1/2 text-cyan-400/70 pointer-events-none z-10" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      name="password"
+                      value={formData.password}
+                      onChange={handleChange}
+                      placeholder="••••••••••••"
+                      disabled={loading}
+                      required
+                      className="w-full rounded-2xl border border-white/15 bg-[#0B1220] py-3.5 pl-11 pr-11 text-sm text-white placeholder-white/35 focus:bg-[#0F172A] focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20 transition-all shadow-inner"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute top-1/2 right-4 -translate-y-1/2 text-white/50 hover:text-white transition-colors z-10"
+                    >
+                      {showPassword ? <FaEyeSlash /> : <FaEye />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <label className="flex items-center gap-2 cursor-pointer text-white/60 hover:text-white transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="h-4 w-4 rounded border-white/20 bg-[#0B1220] accent-cyan-400 cursor-pointer"
+                    />
+                    <span>Remember me</span>
+                  </label>
+                  <Link
+                    to="/forgot-password"
+                    className="text-cyan-400 hover:text-cyan-300 font-semibold transition-colors"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full mt-2 flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-cyan-500 via-teal-400 to-emerald-400 py-3.5 text-sm font-bold text-dark-950 shadow-lg shadow-cyan-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                >
+                  {loading ? (
+                    <>
+                      <FaSpinner className="animate-spin text-base" />
+                      <span>Authenticating...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Sign In to Dashboard</span>
+                      <FaArrowRight className="text-xs" />
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+
+            {/* METHOD 2: OTP LOGIN FORM */}
+            {loginMethod === 'otp' && (
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-white/70">
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <FaEnvelope className="absolute top-1/2 left-4 -translate-y-1/2 text-cyan-400/70 pointer-events-none z-10" />
+                    <input
+                      type="email"
+                      name="email"
+                      value={formData.email}
+                      onChange={handleChange}
+                      placeholder="creator@locaa.ai"
+                      disabled={loading || otpSent}
+                      required
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                {!otpSent ? (
+                  <button
+                    type="button"
+                    onClick={handleSendOtp}
+                    disabled={loading || !formData.email}
+                    className="w-full flex items-center justify-center gap-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 py-3.5 text-sm font-bold text-white transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    {loading ? (
+                      <>
+                        <FaSpinner className="animate-spin" />
+                        <span>Sending Code...</span>
+                      </>
+                    ) : (
+                      <span>Send 6-Digit Login Code</span>
+                    )}
+                  </button>
+                ) : (
+                  <form onSubmit={handleVerifyOtp} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-white/70">
+                        Enter 6-Digit OTP Code
+                      </label>
+                      <input
+                        type="text"
+                        name="otp"
+                        value={formData.otp}
+                        onChange={handleChange}
+                        placeholder="••••••"
+                        maxLength="6"
+                        disabled={loading}
+                        required
+                        className="w-full rounded-2xl border border-white/15 bg-[#0B1220] py-3.5 text-center font-mono text-xl tracking-[0.5em] text-cyan-300 placeholder-white/20 focus:border-cyan-400 focus:bg-[#0F172A] focus:outline-none focus:ring-2 focus:ring-cyan-400/20 shadow-inner"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={loading || formData.otp.length !== 6}
+                      className="w-full flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-cyan-500 via-teal-400 to-emerald-400 py-3.5 text-sm font-bold text-dark-950 shadow-lg shadow-cyan-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                    >
+                      {loading ? (
+                        <>
+                          <FaSpinner className="animate-spin" />
+                          <span>Verifying OTP...</span>
+                        </>
+                      ) : (
+                        <span>Verify & Sign In</span>
+                      )}
+                    </button>
+
+                    <div className="flex items-center justify-between text-xs text-white/50 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleSendOtp}
+                        className="text-cyan-400 hover:text-cyan-300 font-semibold"
+                      >
+                        Resend OTP
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOtpSent(false)}
+                        className="text-white/60 hover:text-white"
+                      >
+                        Change Email
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {/* Divider */}
+            <div className="flex items-center gap-3 my-4">
+              <div className="h-px flex-1 bg-white/10" />
+              <span className="text-[11px] uppercase font-bold text-white/40 tracking-wider">or continue with</span>
+              <div className="h-px flex-1 bg-white/10" />
+            </div>
+
+            {/* Google OAuth Button */}
+            <div>
+              {hasGoogleClientId ? (
+                <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+                  <div className="rounded-2xl overflow-hidden shadow-lg border border-white/10">
+                    <GoogleLogin
+                      onSuccess={handleGoogleSuccess}
+                      onError={() => setLocalError('Google authentication failed.')}
+                      theme="filled_black"
+                      size="large"
+                      width="100%"
+                      text="continue_with"
+                      shape="rectangular"
+                    />
+                  </div>
+                </GoogleOAuthProvider>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setLocalError('Google OAuth Client ID not configured.')}
+                  className="w-full flex items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/5 hover:bg-white/10 py-3 text-xs font-semibold text-white/80 transition-all cursor-pointer"
+                >
+                  <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="h-4 w-4" />
+                  <span>Continue with Google</span>
+                </button>
+              )}
+            </div>
+
+            {/* Bottom Switcher */}
+            <div className="pt-2 text-center">
+              <p className="text-xs text-white/60">
+                Don't have an account yet?{' '}
+                <Link to="/register" className="text-cyan-400 hover:text-cyan-300 font-bold transition-colors">
+                  Create Free Account
+                </Link>
+              </p>
+            </div>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  )
+}

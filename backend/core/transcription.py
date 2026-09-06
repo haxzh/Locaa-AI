@@ -1,20 +1,6 @@
-import whisper
 import os
 from utils.ffmpeg_utils import extract_audio
-
-# Lazy load whisper model
-_model = None
-
-def get_whisper_model():
-    global _model
-    if _model is None:
-        model_name = os.getenv("WHISPER_MODEL", "medium")
-        try:
-            _model = whisper.load_model(model_name)
-        except Exception:
-            # Safe fallback in constrained environments
-            _model = whisper.load_model("base")
-    return _model
+from core.asr_engine import transcribe_audio_file
 
 def transcribe_video(video_path):
     """
@@ -30,16 +16,12 @@ def transcribe_video(video_path):
     
     # Extract audio if not already extracted
     if not os.path.exists(audio_path):
-        extract_audio(video_path, audio_path)
+        extract_audio(video_path, audio_path, optimize_for_transcription=True)
         
-    model = get_whisper_model()
-    result = model.transcribe(
+    result = transcribe_audio_file(
         audio_path,
+        purpose="general",
         word_timestamps=False,
-        condition_on_previous_text=True,
-        temperature=0,
-        no_speech_threshold=0.45,
-        compression_ratio_threshold=2.2
     )
 
     detected_language = (result.get("language") or "unknown").lower()

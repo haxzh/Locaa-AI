@@ -1,4 +1,5 @@
 """Integration connection routes (YouTube, Instagram, TikTok, etc.)"""
+import os
 from datetime import datetime
 
 from flask import Blueprint, jsonify, request
@@ -64,6 +65,19 @@ def _is_connected(provider, config):
     return True
 
 
+def _has_legacy_youtube_connection(user):
+    """Compatibility fallback for legacy YouTube connection flow."""
+    if not user:
+        return False
+
+    if (user.youtube_channel_id or '').strip():
+        return True
+
+    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+    legacy_token_path = os.path.join(base_dir, 'backend', 'credentials', 'token.pickle')
+    return os.path.exists(legacy_token_path)
+
+
 @integrations_bp.route('', methods=['GET'])
 @jwt_required()
 def list_integrations():
@@ -89,6 +103,10 @@ def list_integrations():
                 'last_connected_at': None,
                 'updated_at': None,
             }
+
+            # Backward compatibility: legacy YouTube auth did not always create UserIntegration rows.
+            if provider == 'youtube' and _has_legacy_youtube_connection(user):
+                entry['is_connected'] = True
 
         entry['label'] = meta['label']
         entry['required_fields'] = meta['required_fields']

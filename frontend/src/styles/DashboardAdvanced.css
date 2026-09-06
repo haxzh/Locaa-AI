@@ -1,22 +1,22 @@
 /* ==================== DASHBOARD ADVANCED STYLES ==================== */
 
 :root {
-  --bg-0: #050a19;
-  --bg-1: #0a1230;
-  --bg-2: #0f1f45;
-  --panel: rgba(13, 24, 58, 0.88);
-  --panel-2: rgba(9, 19, 48, 0.92);
-  --line: rgba(98, 150, 255, 0.28);
+  --bg-0: #040b15;
+  --bg-1: #0a1b2f;
+  --bg-2: #102d4a;
+  --panel: rgba(11, 28, 52, 0.88);
+  --panel-2: rgba(9, 23, 43, 0.92);
+  --line: rgba(92, 194, 255, 0.3);
   --text: #e9f2ff;
-  --muted: #8ea6d8;
-  --accent: #58d8ff;
-  --accent-2: #62f8c5;
-  --accent-3: #ffd500;
-  --accent-4: #ff6b9d;
-  --chip: rgba(88, 216, 255, 0.2);
-  --success: #62f8c5;
-  --error: #ff6b9d;
-  --warning: #ffd500;
+  --muted: #9bb8d6;
+  --accent: #2ee6c4;
+  --accent-2: #ff9a3d;
+  --accent-3: #ffd56a;
+  --accent-4: #ff7a6e;
+  --chip: rgba(46, 230, 196, 0.2);
+  --success: #57f3cf;
+  --error: #ff7a6e;
+  --warning: #ffd56a;
 }
 
 * {
@@ -30,9 +30,9 @@
   min-height: 100vh;
   color: var(--text);
   background:
-    radial-gradient(circle at 68% 8%, rgba(30, 130, 255, 0.22), transparent 30%),
-    radial-gradient(circle at 28% 90%, rgba(0, 222, 255, 0.13), transparent 36%),
-    radial-gradient(circle at 90% 50%, rgba(98, 248, 197, 0.08), transparent 25%),
+    radial-gradient(circle at 68% 8%, rgba(255, 154, 61, 0.18), transparent 30%),
+    radial-gradient(circle at 28% 90%, rgba(46, 230, 196, 0.14), transparent 36%),
+    radial-gradient(circle at 90% 50%, rgba(90, 194, 255, 0.09), transparent 25%),
     linear-gradient(130deg, var(--bg-0) 0%, var(--bg-1) 50%, var(--bg-2) 100%);
   font-family: "Inter", "Space Grotesk", "Segoe UI", sans-serif;
   overflow-x: hidden;

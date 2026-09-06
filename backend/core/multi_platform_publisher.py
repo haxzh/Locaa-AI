@@ -5,10 +5,12 @@ Publishes videos to YouTube, Instagram, Facebook, TikTok, and more
 import os
 import requests
 import json
+import pickle
 from typing import Dict, List, Optional, Tuple
 from datetime import datetime
 from utils.logger import log
 from database.models import UserIntegration
+from config import Config
 
 
 class MultiPlatformPublisher:
@@ -23,6 +25,41 @@ class MultiPlatformPublisher:
             i.provider: i.get_config() 
             for i in UserIntegration.query.filter_by(user_id=user_id, is_connected=True).all()
         }
+
+        # Backward compatibility: if YouTube is marked connected via legacy flow
+        # but no UserIntegration row exists, attempt to hydrate config from token.pickle.
+        if 'youtube' not in self.integrations:
+            legacy_cfg = self._load_legacy_youtube_config()
+            if legacy_cfg:
+                self.integrations['youtube'] = legacy_cfg
+
+    def _load_legacy_youtube_config(self) -> Optional[dict]:
+        token_path = os.path.join(Config.BASE_DIR, 'backend', 'credentials', 'token.pickle')
+        if not os.path.exists(token_path):
+            return None
+
+        try:
+            with open(token_path, 'rb') as token_file:
+                creds = pickle.load(token_file)
+
+            if not creds:
+                return None
+
+            scopes = list(getattr(creds, 'scopes', []) or [])
+            if 'https://www.googleapis.com/auth/youtube.upload' not in scopes:
+                scopes.append('https://www.googleapis.com/auth/youtube.upload')
+
+            return {
+                'token': getattr(creds, 'token', None),
+                'refresh_token': getattr(creds, 'refresh_token', None),
+                'token_uri': getattr(creds, 'token_uri', 'https://oauth2.googleapis.com/token'),
+                'client_id': getattr(creds, 'client_id', None),
+                'client_secret': getattr(creds, 'client_secret', None),
+                'scopes': scopes,
+            }
+        except Exception as exc:
+            log(f"Legacy YouTube token load failed: {exc}", level='warning')
+            return None
         
     def publish(self, video_path: str, platforms: List[str], metadata: Dict) -> Dict:
         """
@@ -113,10 +150,32 @@ class YouTubePublisher:
             Dict with video info
         """
         if not self.access_token:
-            return {
-                'success': False,
-                'error': 'YouTube access token missing'
-            }
+            # Local/dev fallback: use legacy uploader token flow (token.pickle/client_secret.json).
+            # This keeps old setups working when UserIntegration has no OAuth token.
+            try:
+                from core.youtube_uploader import upload_short
+
+                video_id = upload_short(
+                    video_path,
+                    metadata.get('title', 'Video Title'),
+                    metadata.get('description', ''),
+                )
+                return {
+                    'success': True,
+                    'video_id': video_id,
+                    'url': f"https://youtu.be/{video_id}",
+                    'platform': 'youtube',
+                    'uploaded_at': datetime.utcnow().isoformat(),
+                    'fallback': 'legacy_oauth',
+                }
+            except Exception as fallback_exc:
+                return {
+                    'success': False,
+                    'error': (
+                        'YouTube access token missing. Please reconnect YouTube from Integrations '
+                        f'or complete legacy OAuth setup: {fallback_exc}'
+                    )
+                }
             
         try:
             from google.oauth2.credentials import Credentials

@@ -14,7 +14,7 @@ import os
 # =======================
 # AUDIO EXTRACT
 # =======================
-def extract_audio(video_path, audio_path):
+def extract_audio(video_path, audio_path, optimize_for_transcription=False):
     os.makedirs(os.path.dirname(audio_path), exist_ok=True)
 
     command = [
@@ -22,9 +22,20 @@ def extract_audio(video_path, audio_path):
         "-y",
         "-i", video_path,
         "-vn",
+    ]
+
+    if optimize_for_transcription:
+        # Whisper works well with low-bandwidth mono 16k audio and it is faster to decode.
+        command.extend([
+            "-ac", "1",
+            "-ar", "16000",
+            "-b:a", "64k",
+        ])
+
+    command.extend([
         "-c:a", "libmp3lame",
         audio_path
-    ]
+    ])
     subprocess.run(command, check=True)
 
 
@@ -78,42 +89,50 @@ def add_slow_zoom(input_video, output_video):
 def burn_subtitles(input_video, srt_path, output_video):
     os.makedirs(os.path.dirname(output_video), exist_ok=True)
 
-    srt_dir = os.path.dirname(srt_path)
+    srt_dir = os.path.dirname(os.path.abspath(srt_path))
     srt_name = os.path.basename(srt_path)
+    abs_input = os.path.abspath(input_video)
+    abs_output = os.path.abspath(output_video)
 
     command = [
         "ffmpeg",
         "-y",
-        "-i", input_video,
+        "-i", abs_input,
         "-vf", f"subtitles={srt_name}",
         "-c:v", "libx264",
+        "-pix_fmt", "yuv420p",
         "-c:a", "aac",
+        "-b:a", "128k",
         "-movflags", "+faststart",
-        output_video
+        abs_output
     ]
 
-    # 🔥 THIS IS THE KEY FIX
     subprocess.run(command, check=True, cwd=srt_dir)
 
 
 # =======================
-# BURN ASS SUBTITLES (FIXED 🔥)
+# BURN ASS SUBTITLES (FIXED)
 # =======================
 def burn_ass_subtitles(input_video, ass_path, output_video):
     os.makedirs(os.path.dirname(output_video), exist_ok=True)
 
-    # ✅ Windows + FFmpeg SAFE
-    ass_path = ass_path.replace("\\", "/")
+    ass_dir = os.path.dirname(os.path.abspath(ass_path))
+    ass_name = os.path.basename(ass_path)
+    abs_input = os.path.abspath(input_video)
+    abs_output = os.path.abspath(output_video)
 
     command = [
         "ffmpeg",
         "-y",
-        "-i", input_video,
-        "-vf", f"ass='{ass_path}'",
+        "-i", abs_input,
+        "-vf", f"ass={ass_name}",
         "-c:v", "libx264",
+        "-pix_fmt", "yuv420p",
         "-c:a", "aac",
+        "-b:a", "128k",
         "-movflags", "+faststart",
-        output_video
+        abs_output
     ]
 
-    subprocess.run(command, check=True)
+    subprocess.run(command, check=True, cwd=ass_dir)
+

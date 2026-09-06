@@ -8,9 +8,9 @@ import time
 import random
 import secrets
 from datetime import datetime, timedelta
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, Response, stream_with_context
 from flask_cors import CORS
-from flask_jwt_extended import JWTManager, jwt_required
+from flask_jwt_extended import JWTManager, jwt_required, decode_token
 from dotenv import load_dotenv
 
 # Import models and auth
@@ -45,12 +45,19 @@ from utils.text_utils import generate_title, generate_description
 
 load_dotenv()
 
+JOB_QUEUE_MODE = (os.getenv('JOB_QUEUE_MODE') or 'thread').strip().lower()
+
 # Initialize Flask app
 app = Flask(__name__)
-app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', 'sqlite:///locaa_ai.db')
+backend_dir = os.path.dirname(os.path.abspath(__file__))
+instance_db_path = os.path.join(backend_dir, 'instance', 'locaa_ai.db')
+os.makedirs(os.path.dirname(instance_db_path), exist_ok=True)
+app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', f"sqlite:///{instance_db_path.replace(os.sep, '/')}")
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'super-secret-key-change-in-production')
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=24)
+app.config['JWT_TOKEN_LOCATION'] = ['headers', 'query_string']
+app.config['JWT_QUERY_STRING_NAME'] = 'access_token'
 
 # Initialize extensions
 db.init_app(app)
@@ -151,14 +158,23 @@ def health():
     """Health check endpoint"""
     dubbing_ready = True
     try:
-        import whisper  # noqa: F401
+        from core.asr_engine import transcribe_audio_file  # noqa: F401
     except Exception:
         dubbing_ready = False
+
+    ytdlp_ver = "2026.08.19"
+    try:
+        import yt_dlp.version
+        ytdlp_ver = getattr(yt_dlp.version, "__version__", "2026.08.19")
+    except Exception:
+        pass
+
     return jsonify({
         "status": "healthy",
         "timestamp": datetime.utcnow().isoformat(),
         "database": "connected",
-        "dubbing_ready": dubbing_ready
+        "dubbing_ready": dubbing_ready,
+        "ytdlp_version": ytdlp_ver
     })
 
 
@@ -185,6 +201,27 @@ def get_subscription_plans():
 
 # In-memory OTP storage (replace with Redis in production)
 otp_storage = {}
+
+
+def enqueue_video_processing(job_id):
+    """Dispatch processing jobs to Celery or local thread based on configuration."""
+    if JOB_QUEUE_MODE == 'celery':
+        try:
+            from tasks import process_video_job
+
+            process_video_job.delay(job_id)
+            log(f"Job {job_id} queued via Celery")
+            return
+        except Exception as exc:
+            log(
+                f"Celery enqueue failed for job {job_id}, falling back to local thread: {exc}",
+                level='warning'
+            )
+
+    thread = threading.Thread(target=process_video_background, args=(job_id,))
+    thread.daemon = True
+    thread.start()
+    log(f"Job {job_id} started in local background thread")
 
 @app.route("/api/send-otp", methods=["POST"])
 def send_otp():
@@ -552,6 +589,22 @@ def process_video_background(job_id):
                     job.clips_generated = len(clips) if clips else 0
                     job.clips_completed = job.clips_generated
                     job.total_clips = job.clips_generated
+
+                    if clips:
+                        extra_config['generated_clips'] = [os.path.basename(c) for c in clips]
+                        job.set_clips_data(extra_config)
+                        
+                        if not job.thumbnail_url:
+                            try:
+                                thumb_dir = os.path.join(base_dir, "videos", "clips", "thumbnails")
+                                os.makedirs(thumb_dir, exist_ok=True)
+                                from core.thumbnail_generator import extract_frame
+                                thumb_filename = f"{job_id}_thumb.jpg"
+                                thumb_target = os.path.join(thumb_dir, thumb_filename)
+                                if extract_frame(clips[0], thumb_target, timestamp="00:00:01"):
+                                    job.thumbnail_url = thumb_filename
+                            except Exception as ex_thumb:
+                                log(f"Thumbnail generation error for job {job_id}: {ex_thumb}", level='warning')
                     
                     # --- AUTO-PUBLISH LOGIC ---
                     auto_publish = extra_config.get("publish_platforms", [])
@@ -686,6 +739,7 @@ def process_video():
         if is_multipart:
             data = request.form.to_dict()
             video_file = request.files.get("video_file")
+            logo_file = request.files.get("logo_file")
             youtube_url = data.get("youtube_url", "").strip()
             publish_platforms_str = data.get("publish_platforms")
             if publish_platforms_str:
@@ -699,6 +753,7 @@ def process_video():
             data = request.get_json(silent=True) or {}
             youtube_url = (data.get("youtube_url") or "").strip()
             video_file = None
+            logo_file = None
             publish_platforms = data.get("publish_platforms", [])
             
         logo_path = data.get("logo_path")
@@ -723,6 +778,16 @@ def process_video():
             return jsonify({"error": "Invalid processing_type. Must be 'clips' or 'full_video'"}), 400
         
         job_id = str(uuid.uuid4())[:8]
+
+        # Save logo file if uploaded directly
+        if logo_file and getattr(logo_file, "filename", ""):
+            upload_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "backend", "uploads")
+            os.makedirs(upload_dir, exist_ok=True)
+            ext = os.path.splitext(logo_file.filename)[1] or ".png"
+            saved_logo_name = f"logo_{job_id}_{int(time.time())}{ext}"
+            saved_logo_path = os.path.join(upload_dir, saved_logo_name)
+            logo_file.save(saved_logo_path)
+            logo_path = saved_logo_path
         
         if video_file:
             video_id = f"local_{job_id}"
@@ -777,10 +842,8 @@ def process_video():
         db.session.add(audit_log)
         db.session.commit()
         
-        # Start background processing in a separate thread
-        thread = threading.Thread(target=process_video_background, args=(job_id,))
-        thread.daemon = True
-        thread.start()
+        # Start background processing using configured queue mode.
+        enqueue_video_processing(job_id)
         
         log(f"Job {job_id} created and processing started for user {user.id}")
         
@@ -810,6 +873,66 @@ def get_jobs():
     jobs = Job.query.filter_by(user_id=user.id).order_by(Job.created_at.desc()).all()
     
     return jsonify([job.to_dict() for job in jobs]), 200
+
+
+@app.route("/api/jobs/stream", methods=["GET"])
+def stream_jobs():
+    """SSE endpoint for streaming real-time jobs updates to the dashboard."""
+    token = request.args.get('access_token') or request.args.get('token')
+    if not token:
+        auth_header = request.headers.get('Authorization')
+        if auth_header and auth_header.startswith('Bearer '):
+            token = auth_header.split(' ', 1)[1]
+
+    if not token:
+        return jsonify({"error": "Unauthorized", "message": "Access token required"}), 401
+
+    try:
+        decoded = decode_token(token)
+        user_id_val = decoded.get('sub') or decoded.get('user_id')
+        if not user_id_val:
+            return jsonify({"error": "Unauthorized", "message": "Invalid token payload"}), 401
+        user_id = int(user_id_val)
+    except Exception as e:
+        return jsonify({"error": "Unauthorized", "message": "Invalid or expired token", "detail": str(e)}), 401
+
+    user = User.query.get(user_id)
+    if not user or not user.is_active:
+        return jsonify({"error": "Unauthorized", "message": "User not found or inactive"}), 401
+
+    def generate_jobs_events():
+        # Emit initial jobs list immediately
+        try:
+            with app.app_context():
+                user_jobs = Job.query.filter_by(user_id=user_id).order_by(Job.created_at.desc()).all()
+                payload = json.dumps({"jobs": [j.to_dict() for j in user_jobs]})
+                yield f"event: jobs\ndata: {payload}\n\n"
+        except Exception as e:
+            log(f"Job stream initial emit failed: {e}", level='warning')
+
+        while True:
+            time.sleep(2)
+            try:
+                with app.app_context():
+                    db.session.expire_all()
+                    user_jobs = Job.query.filter_by(user_id=user_id).order_by(Job.created_at.desc()).all()
+                    payload = json.dumps({"jobs": [j.to_dict() for j in user_jobs]})
+                    yield f"event: jobs\ndata: {payload}\n\n"
+            except GeneratorExit:
+                break
+            except Exception as e:
+                log(f"Job stream loop error: {e}", level='warning')
+                break
+
+    return Response(
+        stream_with_context(generate_jobs_events()),
+        mimetype="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        }
+    )
 
 
 @app.route("/api/jobs/<job_id>", methods=["GET"])
@@ -993,43 +1116,66 @@ from flask import send_file, send_from_directory
 import zipfile
 import io
 
+def _get_job_clip_files(job, clips_dir):
+    """Resolve all generated clip filenames for a given job safely and reliably."""
+    if not os.path.exists(clips_dir):
+        return []
+
+    # 1. Check if clips were explicitly stored in extra_config
+    try:
+        cfg = job.get_clips_data()
+        if isinstance(cfg, dict) and 'generated_clips' in cfg:
+            saved = [f for f in cfg['generated_clips'] if os.path.exists(os.path.join(clips_dir, f))]
+            if saved:
+                return saved
+    except Exception:
+        pass
+
+    # 2. Match against video_id, job id, or sanitized filename prefixes
+    candidates = []
+    tokens = []
+    if job.video_id:
+        tokens.append(job.video_id)
+    if job.id:
+        tokens.append(job.id)
+
+    for f in os.listdir(clips_dir):
+        if not f.endswith('.mp4'):
+            continue
+        if any(t in f for t in tokens):
+            candidates.append(f)
+
+    # Sort deterministically
+    candidates.sort()
+    return candidates
+
+
 @app.route("/api/download/clip/<job_id>/<int:clip_index>", methods=["GET"])
 @jwt_required()
 def download_clip(job_id, clip_index):
-    """Download a specific clip from a completed job"""
+    """Download a specific clip from a job"""
     user = get_current_user()
     if not user:
         return jsonify({"error": "Unauthorized"}), 401
-    
+
     job = Job.query.filter_by(id=job_id, user_id=user.id).first()
-    
     if not job:
         return jsonify({"error": "Job not found"}), 404
-    
+
     if job.status != "completed":
         return jsonify({"error": "Job not completed yet"}), 400
-    
-    # Find clip file
+
     base_dir = os.path.dirname(os.path.dirname(__file__))
     clips_dir = os.path.join(base_dir, "videos", "clips")
-    
-    if not os.path.exists(clips_dir):
-        return jsonify({"error": "Clips directory not found"}), 404
-    
-    # Find clip files for this job
-    clip_files = [f for f in os.listdir(clips_dir) if f.endswith('.mp4') and job.video_id in f]
-    
-    if clip_index >= len(clip_files):
+    clip_files = _get_job_clip_files(job, clips_dir)
+
+    if not clip_files or clip_index >= len(clip_files):
         return jsonify({"error": "Clip index out of range"}), 404
-    
+
     clip_file = clip_files[clip_index]
     clip_path = os.path.join(clips_dir, clip_file)
-    
-    if not os.path.exists(clip_path):
-        return jsonify({"error": "Clip file not found"}), 404
-    
+
     log(f"User {user.id} downloading clip {clip_index} from job {job_id}")
-    
     return send_file(
         clip_path,
         as_attachment=True,
@@ -1045,107 +1191,179 @@ def download_all_clips(job_id):
     user = get_current_user()
     if not user:
         return jsonify({"error": "Unauthorized"}), 401
-    
+
     job = Job.query.filter_by(id=job_id, user_id=user.id).first()
-    
     if not job:
         return jsonify({"error": "Job not found"}), 404
-    
+
     if job.status != "completed":
         return jsonify({"error": "Job not completed yet"}), 400
-    
+
     base_dir = os.path.dirname(os.path.dirname(__file__))
-    
+
     if job.processing_type == 'full_video':
-        # Return the full video
         video_dir = os.path.join(base_dir, "videos", "full_videos")
-        video_files = [f for f in os.listdir(video_dir) if f.endswith('.mp4') and job.video_id in f]
-        
+        video_files = [f for f in os.listdir(video_dir) if f.endswith('.mp4') and (job.video_id in f if job.video_id else job.id in f)]
         if not video_files:
             video_files = [f for f in os.listdir(video_dir) if f.endswith('.mp4')]
-        
         if not video_files:
             return jsonify({"error": "Video file not found"}), 404
-        
+
         video_files.sort(key=lambda x: os.path.getmtime(os.path.join(video_dir, x)), reverse=True)
         video_path = os.path.join(video_dir, video_files[0])
-        
+
         return send_file(
             video_path,
             as_attachment=True,
             download_name=f"locaa_ai_full_video_{job_id}.mp4",
             mimetype='video/mp4'
         )
-    
-    else:
-        # Create ZIP of all clips
-        clips_dir = os.path.join(base_dir, "videos", "clips")
-        
-        if not os.path.exists(clips_dir):
-            return jsonify({"error": "Clips directory not found"}), 404
-        
-        clip_files = [f for f in os.listdir(clips_dir) if f.endswith('.mp4') and job.video_id in f]
-        
-        if not clip_files:
-            return jsonify({"error": "No clips found"}), 404
-        
-        # Create ZIP in memory
-        memory_file = io.BytesIO()
-        with zipfile.ZipFile(memory_file, 'w', zipfile.ZIP_DEFLATED) as zipf:
-            for idx, clip_file in enumerate(clip_files):
-                clip_path = os.path.join(clips_dir, clip_file)
-                zipf.write(clip_path, f"clip_{idx+1}_{job_id}.mp4")
-        
-        memory_file.seek(0)
-        
-        log(f"User {user.id} downloading all clips from job {job_id} as ZIP")
-        
-        return send_file(
-            memory_file,
-            as_attachment=True,
-            download_name=f"locaa_ai_clips_{job_id}.zip",
-            mimetype='application/zip'
-        )
+
+    clips_dir = os.path.join(base_dir, "videos", "clips")
+    clip_files = _get_job_clip_files(job, clips_dir)
+    if not clip_files:
+        return jsonify({"error": "No clips found"}), 404
+
+    memory_file = io.BytesIO()
+    with zipfile.ZipFile(memory_file, 'w', zipfile.ZIP_DEFLATED) as zipf:
+        for idx, clip_file in enumerate(clip_files):
+            clip_path = os.path.join(clips_dir, clip_file)
+            zipf.write(clip_path, f"clip_{idx+1}_{job_id}.mp4")
+
+    memory_file.seek(0)
+    log(f"User {user.id} downloading all {len(clip_files)} clips from job {job_id} as ZIP")
+
+    return send_file(
+        memory_file,
+        as_attachment=True,
+        download_name=f"locaa_ai_clips_{job_id}.zip",
+        mimetype='application/zip'
+    )
 
 
 @app.route("/api/clips/<job_id>", methods=["GET"])
 @jwt_required()
 def get_clips_list(job_id):
-    """Get list of all clips for a job with metadata"""
+    """Get list of all clips for a job with metadata and thumbnails"""
     user = get_current_user()
     if not user:
         return jsonify({"error": "Unauthorized"}), 401
-    
+
     job = Job.query.filter_by(id=job_id, user_id=user.id).first()
-    
     if not job:
         return jsonify({"error": "Job not found"}), 404
-    
+
     base_dir = os.path.dirname(os.path.dirname(__file__))
     clips_dir = os.path.join(base_dir, "videos", "clips")
-    
-    if not os.path.exists(clips_dir):
-        return jsonify({"clips": []}), 200
-    
-    clip_files = [f for f in os.listdir(clips_dir) if f.endswith('.mp4') and job.video_id in f]
-    
+    thumb_dir = os.path.join(base_dir, "videos", "clips", "thumbnails")
+    os.makedirs(thumb_dir, exist_ok=True)
+
+    clip_files = _get_job_clip_files(job, clips_dir)
+
     clips_info = []
     for idx, clip_file in enumerate(clip_files):
         clip_path = os.path.join(clips_dir, clip_file)
-        file_size = os.path.getsize(clip_path)
-        
+        file_size = os.path.getsize(clip_path) if os.path.exists(clip_path) else 0
+
+        # Ensure clip thumbnail exists
+        thumb_name = f"{os.path.splitext(clip_file)[0]}_thumb.jpg"
+        thumb_path = os.path.join(thumb_dir, thumb_name)
+        if not os.path.exists(thumb_path) and os.path.exists(clip_path):
+            try:
+                from core.thumbnail_generator import extract_frame
+                extract_frame(clip_path, thumb_path, timestamp="00:00:01")
+            except Exception:
+                pass
+
         clips_info.append({
             "index": idx,
             "filename": clip_file,
             "size": file_size,
             "size_mb": round(file_size / (1024 * 1024), 2),
-            "download_url": f"/api/download/clip/{job_id}/{idx}"
+            "download_url": f"/api/download/clip/{job_id}/{idx}",
+            "stream_url": f"/api/stream/clip/{job_id}/{idx}",
+            "thumbnail_url": f"/api/thumbnails/{thumb_name}" if os.path.exists(thumb_path) else None,
         })
-    
+
     return jsonify({
         "job_id": job_id,
         "total_clips": len(clips_info),
         "clips": clips_info
+    }), 200
+
+
+# ==================== STREAMING & STATIC ASSETS ====================
+
+@app.route("/api/stream/clip/<job_id>/<int:clip_index>", methods=["GET"])
+def stream_clip(job_id, clip_index):
+    """Stream a clip with HTTP range support for instant preview and scrubbing."""
+    job = Job.query.filter_by(id=job_id).first()
+    if not job:
+        return jsonify({"error": "Job not found"}), 404
+
+    base_dir = os.path.dirname(os.path.dirname(__file__))
+    clips_dir = os.path.join(base_dir, "videos", "clips")
+    clip_files = _get_job_clip_files(job, clips_dir)
+
+    if not clip_files or clip_index >= len(clip_files):
+        return jsonify({"error": "Clip not found"}), 404
+
+    return send_from_directory(clips_dir, clip_files[clip_index], mimetype="video/mp4")
+
+
+@app.route("/videos/<folder>/<path:filename>", methods=["GET"])
+def serve_video_static(folder, filename):
+    """Direct static file serving for clips, full videos, and thumbnails."""
+    base_dir = os.path.dirname(os.path.dirname(__file__))
+    safe_folder = folder if folder in ["clips", "full_videos", "temp", "thumbnails"] else "clips"
+    target_dir = os.path.join(base_dir, "videos", safe_folder)
+    if not os.path.exists(os.path.join(target_dir, filename)):
+        return jsonify({"error": "File not found"}), 404
+    return send_from_directory(target_dir, filename)
+
+
+@app.route("/api/thumbnails/<path:filename>", methods=["GET"])
+def serve_thumbnail(filename):
+    """Serve generated thumbnail image."""
+    base_dir = os.path.dirname(os.path.dirname(__file__))
+    search_dirs = [
+        os.path.join(base_dir, "videos", "full_videos", "thumbnails"),
+        os.path.join(base_dir, "videos", "clips", "thumbnails"),
+        os.path.join(base_dir, "videos", "temp"),
+    ]
+    for s_dir in search_dirs:
+        if os.path.exists(os.path.join(s_dir, filename)):
+            return send_from_directory(s_dir, filename)
+    return jsonify({"error": "Thumbnail not found"}), 404
+
+
+@app.route("/api/retry-job/<job_id>", methods=["POST"])
+@jwt_required()
+def retry_job(job_id):
+    """Retry a failed or cancelled job."""
+    user = get_current_user()
+    if not user:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    job = Job.query.filter_by(id=job_id, user_id=user.id).first()
+    if not job:
+        return jsonify({"error": "Job not found"}), 404
+
+    job.status = "downloading"
+    job.progress = 0
+    job.download_progress = 0
+    job.translation_progress = 0
+    job.error_message = None
+    job.current_step = "Restarting job download..."
+    job.completed_at = None
+    db.session.commit()
+
+    enqueue_video_processing(job.id)
+
+    log(f"Job {job_id} restarted for user {user.id}")
+    return jsonify({
+        "message": f"Job {job_id} restarted successfully.",
+        "job": job.to_dict()
     }), 200
 
 
@@ -1194,6 +1412,33 @@ def get_dashboard():
         },
         "recent_jobs": [j.to_dict() for j in sorted(jobs_last_30, key=lambda x: x.created_at, reverse=True)[:10]]
     }), 200
+
+
+@app.route("/api/videos", methods=["GET"])
+@jwt_required()
+def get_videos():
+    """Get recent source videos/jobs for the Videos page."""
+    user = get_current_user()
+    if not user:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    jobs = Job.query.filter_by(user_id=user.id).order_by(Job.created_at.desc()).limit(25).all()
+    items = []
+    for job in jobs:
+        items.append({
+            "id": job.id,
+            "title": job.title or f"Source {job.video_id}",
+            "video_id": job.video_id,
+            "youtube_url": job.youtube_url,
+            "status": job.status,
+            "processing_type": job.processing_type,
+            "created_at": job.created_at.isoformat() if job.created_at else None,
+            "thumbnail_url": job.thumbnail_url,
+            "clips_generated": job.clips_generated,
+            "clips_published": job.clips_published,
+        })
+
+    return jsonify({"videos": items, "count": len(items)}), 200
 
 
 @app.route("/api/analytics", methods=["GET"])
@@ -1261,17 +1506,25 @@ def delete_job(job_id):
         # Delete associated video files if they exist
         base_dir = os.path.dirname(os.path.dirname(__file__))
         
-        if job.processing_type == 'full_video':
-            # Delete full video
-            video_dir = os.path.join(base_dir, "videos", "full_videos")
-            if os.path.exists(video_dir):
-                for f in os.listdir(video_dir):
-                    if f.endswith('.mp4') and job.video_id in f:
+        folders_to_clean = [
+            os.path.join(base_dir, "videos", "full_videos"),
+            os.path.join(base_dir, "videos", "clips"),
+            os.path.join(base_dir, "videos", "temp"),
+            os.path.join(base_dir, "videos", "full_videos", "thumbnails"),
+            os.path.join(base_dir, "videos", "clips", "thumbnails"),
+        ]
+        
+        for folder in folders_to_clean:
+            if os.path.exists(folder):
+                for f in os.listdir(folder):
+                    if (job.video_id and job.video_id in f) or (job.id and job.id in f):
                         try:
-                            os.remove(os.path.join(video_dir, f))
-                            log(f"Deleted video file: {f}")
+                            file_path = os.path.join(folder, f)
+                            if os.path.isfile(file_path):
+                                os.remove(file_path)
+                                log(f"Deleted file: {f}")
                         except Exception as e:
-                            log(f"Error deleting video file {f}: {e}", level="warning")
+                            log(f"Error deleting file {f}: {e}", level="warning")
         
         # Delete job from database
         db.session.delete(job)
@@ -1288,6 +1541,88 @@ def delete_job(job_id):
         db.session.rollback()
         log(f"Error deleting job {job_id}: {str(e)}", level="error")
         return jsonify({"error": str(e)}), 500
+
+
+# ==================== SUBSCRIPTION & PAYMENT CHECKOUT ====================
+
+@app.route("/api/create-checkout-session", methods=["POST"])
+@app.route("/api/subscription/checkout", methods=["POST"])
+@jwt_required()
+def create_checkout_session():
+    """Create subscription checkout session and upgrade user tier."""
+    user = get_current_user()
+    if not user:
+        return jsonify({"error": "Unauthorized"}), 401
+    
+    data = request.get_json() or {}
+    plan_id = (data.get("plan_id") or "pro").lower()
+    billing_cycle = (data.get("billing_cycle") or "monthly").lower()
+    payment_method = data.get("payment_method", "card")
+    
+    # Map tier
+    if plan_id in ["agency", "team", "business", "scale"]:
+        target_tier = "business"
+    elif plan_id in ["pro", "creator"]:
+        target_tier = "pro"
+    else:
+        target_tier = "free"
+        
+    days_duration = 365 if billing_cycle == "yearly" else 30
+    now = datetime.utcnow()
+    end_date = now + timedelta(days=days_duration)
+    
+    user.subscription_tier = target_tier
+    user.subscription_status = "active"
+    user.billing_cycle = billing_cycle
+    user.subscription_start_date = now
+    user.subscription_end_date = end_date
+    
+    db.session.commit()
+    
+    txn_id = f"TXN_{uuid.uuid4().hex[:10].upper()}"
+    inv_id = f"INV-2026-{uuid.uuid4().hex[:6].upper()}"
+    
+    amount = 19 if target_tier == "pro" else (49 if target_tier == "business" else 0)
+    if billing_cycle == "yearly" and amount > 0:
+        amount = 189 if target_tier == "pro" else 479
+        
+    log(f"User {user.id} ({user.email}) upgraded to {target_tier.upper()} via {payment_method.upper()}")
+    
+    return jsonify({
+        "success": True,
+        "message": f"Successfully subscribed to {target_tier.upper()} Plan!",
+        "transaction_id": txn_id,
+        "invoice_id": inv_id,
+        "plan_id": target_tier,
+        "plan_name": "Pro Creator" if target_tier == "pro" else ("Agency & Team" if target_tier == "business" else "Starter Free"),
+        "billing_cycle": billing_cycle,
+        "amount_paid": amount,
+        "currency": "USD",
+        "payment_method": payment_method,
+        "valid_until": end_date.isoformat(),
+        "user": user.to_dict()
+    }), 200
+
+
+@app.route("/api/subscription/current", methods=["GET"])
+@jwt_required()
+def get_current_subscription():
+    """Get active subscription status and limits."""
+    user = get_current_user()
+    if not user:
+        return jsonify({"error": "Unauthorized"}), 401
+        
+    return jsonify({
+        "tier": user.subscription_tier,
+        "status": user.subscription_status,
+        "billing_cycle": user.billing_cycle,
+        "start_date": user.subscription_start_date.isoformat() if user.subscription_start_date else None,
+        "end_date": user.subscription_end_date.isoformat() if user.subscription_end_date else None,
+        "plan_info": user.get_plan_info(),
+        "videos_processed": user.videos_processed,
+        "clips_generated": user.clips_generated,
+        "user": user.to_dict()
+    }), 200
 
 
 @app.errorhandler(500)

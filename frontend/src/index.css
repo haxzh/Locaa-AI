@@ -2,14 +2,60 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --brand-bg-0: #040b15;
+  --brand-bg-1: #0a1b2f;
+  --brand-bg-2: #102d4a;
+  --brand-accent: #2ee6c4;
+  --brand-accent-2: #ff9a3d;
+  --brand-text: #e9f4ff;
+  --brand-muted: #97b5d2;
+}
+
 @layer base {
   body {
     @apply bg-dark-900 text-dark-50 antialiased font-sans selection:bg-primary-500/30 selection:text-primary-100;
     /* Premium dark mode ambient background */
     background-image:
-      radial-gradient(circle at 15% 50%, rgba(20, 184, 166, 0.08), transparent 25%),
-      radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.08), transparent 25%);
+      radial-gradient(circle at 12% 52%, rgba(46, 230, 196, 0.09), transparent 28%),
+      radial-gradient(circle at 88% 24%, rgba(255, 154, 61, 0.1), transparent 30%),
+      linear-gradient(130deg, var(--brand-bg-0) 0%, var(--brand-bg-1) 52%, var(--brand-bg-2) 100%);
     background-attachment: fixed;
+    color: var(--brand-text);
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+
+  a {
+    transition: color 0.2s ease, opacity 0.2s ease;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  input,
+  select,
+  textarea {
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    background-color: #0B1220;
+    color: #ffffff;
+  }
+
+  /* Dark Autofill Fix to prevent blinding white browser background */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover, 
+  input:-webkit-autofill:focus, 
+  input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 40px #0B1220 inset !important;
+    -webkit-text-fill-color: #ffffff !important;
+    caret-color: #ffffff !important;
+    border-color: rgba(45, 212, 191, 0.4) !important;
   }
 
   h1,
@@ -29,6 +75,13 @@
     @apply bg-dark-800/60 backdrop-blur-xl border border-white/10 shadow-2xl rounded-2xl;
   }
 
+  .app-shell {
+    min-height: 100vh;
+    background:
+      radial-gradient(circle at 10% 10%, rgba(46, 230, 196, 0.08), transparent 28%),
+      radial-gradient(circle at 90% 85%, rgba(255, 154, 61, 0.08), transparent 30%);
+  }
+
   /* Premium Input Field */
   .input-premium {
     @apply w-full bg-dark-900/50 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-dark-400 focus:outline-none focus:ring-2 focus:ring-primary-500/50 focus:border-primary-500 transition-all duration-300;
@@ -36,7 +89,9 @@
 
   /* Primary Gradient Button */
   .btn-primary {
-    @apply relative overflow-hidden bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white font-semibold py-3 px-6 rounded-xl transition-all duration-300 shadow-lg shadow-primary-500/25 hover:shadow-primary-500/40 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0;
+    @apply relative overflow-hidden text-white font-semibold py-3 px-6 rounded-xl transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0;
+    background: linear-gradient(135deg, var(--brand-accent) 0%, var(--brand-accent-2) 100%);
+    box-shadow: 0 12px 28px rgba(9, 29, 47, 0.34), 0 4px 16px rgba(46, 230, 196, 0.22);
   }
 
   .btn-secondary {
@@ -145,12 +200,13 @@
 /* ─── Premium Button Variants ────────────────────────────────────────────── */
 
 .btn-glow {
-  @apply relative overflow-hidden bg-gradient-to-r from-primary-600 to-primary-500 text-white font-semibold py-3 px-6 rounded-xl transition-all duration-300;
-  box-shadow: 0 4px 24px rgba(20, 184, 166, 0.3);
+  @apply relative overflow-hidden text-white font-semibold py-3 px-6 rounded-xl transition-all duration-300;
+  background: linear-gradient(135deg, var(--brand-accent) 0%, var(--brand-accent-2) 100%);
+  box-shadow: 0 8px 28px rgba(46, 230, 196, 0.25);
 }
 
 .btn-glow:hover {
-  box-shadow: 0 6px 36px rgba(20, 184, 166, 0.5);
+  box-shadow: 0 8px 36px rgba(255, 154, 61, 0.3);
   transform: translateY(-2px);
 }
 
@@ -177,8 +233,8 @@
 /* ─── Neon Text ──────────────────────────────────────────────────────────── */
 
 .text-neon-primary {
-  color: #2dd4bf;
-  text-shadow: 0 0 10px rgba(45, 212, 191, 0.5), 0 0 30px rgba(45, 212, 191, 0.25);
+  color: #57f3cf;
+  text-shadow: 0 0 12px rgba(87, 243, 207, 0.5), 0 0 30px rgba(87, 243, 207, 0.25);
 }
 
 /* ─── Hero Glow Underline ────────────────────────────────────────────────── */
@@ -193,7 +249,59 @@
   left: 0;
   width: 100%;
   height: 2px;
-  background: linear-gradient(90deg, #14b8a6, #3b82f6);
+  background: linear-gradient(90deg, var(--brand-accent), var(--brand-accent-2));
   border-radius: 2px;
   opacity: 0.7;
+}
+
+.landing-shell {
+  min-height: 100vh;
+  transition: background 220ms ease, color 220ms ease;
+}
+
+.landing-shell.landing-dark {
+  color: #f4f7ff;
+  background:
+    radial-gradient(circle at 16% 24%, rgba(0, 224, 255, 0.12), transparent 24%),
+    radial-gradient(circle at 86% 18%, rgba(0, 117, 255, 0.14), transparent 30%),
+    linear-gradient(140deg, #040913 0%, #071327 48%, #0b1d33 100%);
+}
+
+.landing-shell.landing-light {
+  color: #0e1b33;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(14, 165, 233, 0.12), transparent 28%),
+    radial-gradient(circle at 82% 16%, rgba(59, 130, 246, 0.16), transparent 35%),
+    linear-gradient(140deg, #f5f9ff 0%, #e8f2ff 56%, #dbe9ff 100%);
+}
+
+.landing-shell.landing-light .landing-panel,
+.landing-shell.landing-light .rounded-3xl.border {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(15, 32, 62, 0.14);
+}
+
+.landing-shell.landing-light .border-white\/10,
+.landing-shell.landing-light .border-white\/15,
+.landing-shell.landing-light .border-white\/20 {
+  border-color: rgba(15, 32, 62, 0.16) !important;
+}
+
+.landing-shell.landing-light .bg-white\/5,
+.landing-shell.landing-light .bg-white\/10 {
+  background-color: rgba(255, 255, 255, 0.65) !important;
+}
+
+.landing-shell.landing-light .opacity-70,
+.landing-shell.landing-light .opacity-80,
+.landing-shell.landing-light .opacity-85 {
+  opacity: 0.82;
+}
+
+.landing-aurora {
+  pointer-events: none;
+  position: absolute;
+  inset: -20%;
+  background: conic-gradient(from 120deg, rgba(45, 212, 191, 0.15), rgba(59, 130, 246, 0.13), rgba(168, 85, 247, 0.12), rgba(45, 212, 191, 0.15));
+  filter: blur(80px);
 }

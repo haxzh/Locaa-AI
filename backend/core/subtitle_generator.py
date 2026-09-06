@@ -136,6 +136,8 @@
 
 
 import os
+import re
+
 
 # -------- BASIC SRT --------
 def generate_srt(segments, srt_path):
@@ -155,35 +157,100 @@ def generate_srt(segments, srt_path):
             f.write(seg["text"].strip() + "\n\n")
 
 
-# -------- PRO ASS (WORD BY WORD) --------
-def generate_ass_subtitles(result, ass_path):
+# -------- PRO ASS (ALEX HORMOZI / TIKTOK VIRAL STYLE) --------
+def generate_ass_subtitles(result, ass_path, style_preset="hormozi"):
+    """
+    Generate professional ASS subtitle file with animated/karaoke styling.
+    Supports word-level timestamps with automatic sentence chunking fallback.
+    """
     os.makedirs(os.path.dirname(ass_path), exist_ok=True)
 
-    header = """[Script Info]
+    # High-impact typography presets
+    # Alignment 2 = Bottom-Center. MarginV 280 keeps it above TikTok/Reels UI icons.
+    styles = {
+        "hormozi": (
+            "Style: Default,Arial Black,68,&H0000FFFF,&H0000FFFF,&H00000000,&H96000000,"
+            "1,0,0,0,100,100,0,0,1,5,2,2,50,50,280,1"
+        ),
+        "neon": (
+            "Style: Default,Arial Black,64,&H00FFFF00,&H00FFFF00,&H00000000,&H80000000,"
+            "1,0,0,0,100,100,0,0,1,4,3,2,50,50,280,1"
+        ),
+        "clean": (
+            "Style: Default,Arial,60,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,"
+            "1,0,0,0,100,100,0,0,1,4,1,2,50,50,280,1"
+        ),
+    }
+
+    selected_style = styles.get(style_preset, styles["hormozi"])
+
+    header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
 PlayResY: 1920
+ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Arial,60,&H00FFFFFF,&H0000FFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,3,0,2,50,50,200,1
+{selected_style}
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 
     def ts(t):
+        t = max(0.0, float(t))
         h = int(t // 3600)
         m = int((t % 3600) // 60)
         s = t % 60
         return f"{h}:{m:02}:{s:05.2f}"
 
+    def clean_word(w):
+        return str(w or "").replace("{", "").replace("}", "").strip().upper()
+
+    segments = result.get("segments", []) if isinstance(result, dict) else (result or [])
+
+    dialogues = []
+
+    for seg in segments:
+        words = seg.get("words", [])
+        if words:
+            # Group words into short punchy 2-4 word cards for vertical mobile viewing
+            chunk_size = 3
+            for idx in range(0, len(words), chunk_size):
+                chunk = words[idx:idx + chunk_size]
+                if not chunk:
+                    continue
+                start_time = ts(chunk[0]["start"])
+                end_time = ts(chunk[-1]["end"])
+                text = " ".join(clean_word(w.get("word", "")) for w in chunk if clean_word(w.get("word", "")))
+                if text:
+                    dialogues.append(f"Dialogue: 0,{start_time},{end_time},Default,,0,0,0,,{{\\c&H00FFFF&}}{text}")
+        else:
+            # Fallback: intelligent sentence chunking
+            raw_text = (seg.get("text") or "").strip()
+            if not raw_text:
+                continue
+            seg_start = float(seg.get("start", 0))
+            seg_end = float(seg.get("end", seg_start + 2.0))
+            words_list = [w for w in re.split(r"\s+", raw_text) if w.strip()]
+            if not words_list:
+                continue
+
+            chunk_size = 3
+            total_chunks = max(1, (len(words_list) + chunk_size - 1) // chunk_size)
+            chunk_duration = (seg_end - seg_start) / float(total_chunks)
+
+            for c_idx in range(total_chunks):
+                chunk_words = words_list[c_idx * chunk_size:(c_idx + 1) * chunk_size]
+                c_start = seg_start + (c_idx * chunk_duration)
+                c_end = min(seg_end, c_start + chunk_duration)
+                text = " ".join(clean_word(w) for w in chunk_words)
+                if text:
+                    dialogues.append(f"Dialogue: 0,{ts(c_start)},{ts(c_end)},Default,,0,0,0,,{{\\c&H00FFFF&}}{text}")
+
     with open(ass_path, "w", encoding="utf-8") as f:
         f.write(header)
-        for seg in result["segments"]:
-            for w in seg.get("words", []):
-                line = (
-                    f"Dialogue: 0,{ts(w['start'])},{ts(w['end'])},Default,,0,0,0,,"
-                    f"{{\\c&H00FFFF&}}{w['word']}"
-                )
-                f.write(line + "\n")
+        for d in dialogues:
+            f.write(d + "\n")
+

@@ -126,16 +126,19 @@ class BrandingEngine:
             # Prepare logo with transparency
             processed_logo = self._prepare_logo(logo_path, size, opacity)
             
-            # Calculate position
-            position_filter = self._get_overlay_position(position, size)
+            # Calculate position coordinates
+            overlay_coords = self._get_overlay_coords(position)
             
-            # FFmpeg command to overlay logo
+            # FFmpeg command to overlay logo with proper aspect scaling and position
             cmd = [
                 self.ffmpeg_path,
                 '-i', video_path,
                 '-i', processed_logo,
-                '-filter_complex', f"[1:v]{position_filter}[logo];[0:v][logo]overlay",
+                '-filter_complex', f"[1:v]scale={size}:-1[logo];[0:v][logo]overlay={overlay_coords}:format=auto",
+                '-c:v', 'libx264',
+                '-pix_fmt', 'yuv420p',
                 '-c:a', 'copy',
+                '-movflags', '+faststart',
                 '-y',
                 output_path
             ]
@@ -313,6 +316,20 @@ class BrandingEngine:
             log(f"✗ Logo preparation failed: {str(e)}")
             return logo_path
     
+    def _get_overlay_coords(self, position: str, padding: int = 16) -> str:
+        pos = (position or 'top-right').strip().lower().replace('_', '-')
+        if pos == 'top-left':
+            return f"{padding}:{padding}"
+        elif pos == 'top-right':
+            return f"main_w-overlay_w-{padding}:{padding}"
+        elif pos == 'bottom-left':
+            return f"{padding}:main_h-overlay_h-{padding}"
+        elif pos == 'bottom-right':
+            return f"main_w-overlay_w-{padding}:main_h-overlay_h-{padding}"
+        elif pos == 'center':
+            return "(main_w-overlay_w)/2:(main_h-overlay_h)/2"
+        return f"main_w-overlay_w-{padding}:{padding}"
+
     def _get_overlay_position(self, position: str, size: int, padding: int = 10) -> str:
         """Get FFmpeg overlay position filter"""
         positions = {

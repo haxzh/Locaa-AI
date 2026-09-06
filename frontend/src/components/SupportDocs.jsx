@@ -1,294 +1,198 @@
-import React from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
-  FaBell,
-  FaChartLine,
-  FaCog,
-  FaEnvelope,
-  FaFolder,
-  FaKey,
-  FaQuestionCircle,
-  FaSignOutAlt,
-  FaLifeRing,
-  FaBookOpen,
-  FaRocket,
-  FaLightbulb,
+  FaBookOpen, FaRocket, FaQuestionCircle, FaEnvelope,
+  FaChevronDown, FaCode, FaVideo, FaLanguage, FaMagic,
+  FaShieldAlt, FaExternalLinkAlt, FaCheckCircle
 } from 'react-icons/fa'
-import { motion } from 'framer-motion'
-import { useAuth } from '../context/AuthContext'
-import { PremiumDevicePreview, SignalPill } from './PremiumVisuals'
-import '../index.css'
+import AppLayout from './common/AppLayout'
 
-const SUPPORT_EMAIL = 'harshshakya908431@gmail.com'
+const SUPPORT_EMAIL = 'support@locaa.ai'
 
-function SupportDocs() {
-  const navigate = useNavigate()
-  const { user, logout } = useAuth()
-  const supportSignals = ['Docs that convert confusion into action', 'Troubleshooting without ticket lag', 'Founder-friendly support loop']
-  const displayName = [user?.first_name, user?.last_name]
-    .filter(Boolean)
-    .join(' ')
-    .trim() || user?.name || user?.username || user?.email?.split('@')[0] || 'User'
-  const tierRaw = (user?.subscription_tier || 'free').toString().trim().toLowerCase()
-  const tierLabel = tierRaw ? `${tierRaw.charAt(0).toUpperCase()}${tierRaw.slice(1)} Plan` : 'Free Plan'
+const FAQS = [
+  {
+    q: 'How does YouTube video downloading and clipping work in Locaa AI?',
+    a: 'Locaa AI uses an advanced yt-dlp automation engine paired with JavaScript runtimes and Android player fallback to safely extract high-definition footage without anti-bot blocks or 429 throttling. It then extracts speech audio, transcribes word timestamps using faster-whisper, and intelligently cuts high-engagement viral clips.'
+  },
+  {
+    q: 'What subtitle styles are supported?',
+    a: 'We support modern dynamic vertical subtitle formats (Alex Hormozi style, MrBeast punchy style, neon glow). Captions are rendered at 60fps with word-level animation, high-contrast black borders, drop shadows, and automatic safe zone padding so they are never hidden behind TikTok or Instagram UI elements.'
+  },
+  {
+    q: 'Can I dub my video into another language?',
+    a: 'Yes! Select the Full Video AI Dubbing mode or AI Config step, choose from over 50 target languages (Spanish, Hindi, French, German, Japanese, etc.), and Locaa AI will transcribe, translate, synthesize natural voiceovers with ElevenLabs/EdgeTTS, and merge audio with the original video.'
+  },
+  {
+    q: 'How do I add my custom brand logo or watermark?',
+    a: 'Visit the Branding Studio or upload your logo directly during video creation. You can set the logo position (top-left, top-right, bottom-left, bottom-right, center), adjust opacity, and choose your custom color schemes.'
+  },
+  {
+    q: 'How does Auto-Publishing work for YouTube Shorts and TikTok?',
+    a: 'Connect your YouTube channel or social accounts under the Integrations tab. When enabled, completed clips and dubbed videos can be published immediately to your channel with optimized viral titles, descriptions, and hashtags.'
+  },
+]
 
-  const handleLogout = () => {
-    logout()
-    navigate('/login')
+const GUIDES = [
+  {
+    title: 'Quick Start: Making your first viral short in 60s',
+    desc: 'Learn how to paste a YouTube URL and get 3-5 ready-to-post vertical clips with captions.',
+    icon: FaRocket,
+    color: 'from-cyan-500 to-teal-400'
+  },
+  {
+    title: 'AI Video Dubbing & Multi-Language Translation',
+    desc: 'Translate your long-form videos and podcasts into 50+ languages with synchronized voiceovers.',
+    icon: FaLanguage,
+    color: 'from-blue-500 to-indigo-500'
+  },
+  {
+    title: 'Custom Branding, Watermarks & Subtitles',
+    desc: 'Setup your logo overlays, custom fonts, brand colors, and Alex Hormozi caption animations.',
+    icon: FaMagic,
+    color: 'from-amber-500 to-orange-500'
+  },
+  {
+    title: 'REST API & Webhooks Integration',
+    desc: 'Automate video processing pipelines with your developer API keys and JWT authentication.',
+    icon: FaCode,
+    color: 'from-purple-500 to-pink-500'
+  },
+]
+
+export default function SupportDocs() {
+  const [openFaq, setOpenFaq] = useState(null)
+  const [searchQuery, setSearchQuery] = useState('')
+
+  const toggleFaq = (idx) => {
+    setOpenFaq(openFaq === idx ? null : idx)
   }
 
-  const sidePrimaryItems = [
-    { label: 'Dashboard', icon: '▦', path: '/dashboard' },
-    { label: 'My Projects', icon: '◫', path: '/settings' },
-    // { label: 'Clip Maker', icon: '✂', path: '/create' },
-    // { label: 'Logo & Branding', icon: '✎', path: '/branding' },
-    // { label: 'Upload Manager', icon: '⤴', path: '/dashboard' },
-    { label: 'Team Collab', icon: '⎈', path: '/team-collaboration' },
-    { label: 'Integrations', icon: '◌', path: '/integrations' },
-  ]
-
-  const sideSecondaryItems = [
-    { label: 'Analytics', icon: <FaChartLine />, path: '/analytics' },
-    { label: 'Pricing & Plan', icon: <FaFolder />, path: '/pricing' },
-    { label: 'Profile Settings', icon: <FaCog />, path: '/profile' },
-    { label: 'Support & Docs', icon: <FaQuestionCircle />, path: '/support-docs', active: true },
-    // { label: 'API Access', icon: <FaKey />, meta: 'For devs', path: '/profile?tab=security' },
-  ]
+  const filteredFaqs = FAQS.filter(f =>
+    f.q.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    f.a.toLowerCase().includes(searchQuery.toLowerCase())
+  )
 
   return (
-    <div className="flex h-screen bg-dark-900 text-dark-50 font-sans overflow-hidden relative">
-      {/* Ambient Background Elements */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40vw] h-[40vw] bg-primary-500/10 rounded-full mix-blend-screen filter blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40vw] h-[40vw] bg-blue-500/10 rounded-full mix-blend-screen filter blur-[100px] pointer-events-none" />
+    <AppLayout title="Documentation & Knowledge Base" subtitle="Guides, FAQs, tutorials and developer API reference">
+      <div className="space-y-10">
+        {/* Search Hero */}
+        <div className="rounded-3xl bg-gradient-to-br from-dark-800/80 via-dark-900/90 to-dark-950 p-8 border border-white/10 shadow-2xl backdrop-blur-xl text-center relative overflow-hidden">
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none -z-0" />
 
-      {/* Sidebar */}
-      <aside className="w-64 bg-dark-900/50 backdrop-blur-xl border-r border-white/5 flex flex-col z-10 hidden md:flex">
-        <div className="p-6 flex items-center gap-3 border-b border-white/5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-500 to-blue-500 flex items-center justify-center font-display font-bold text-white text-lg shadow-lg shadow-primary-500/30">
-            L
-          </div>
-          <span className="font-display font-bold text-xl text-white tracking-tight">Locaa AI</span>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-4 py-6 space-y-8 custom-scrollbar">
-          <nav className="space-y-1">
-            <p className="px-3 text-xs font-semibold text-dark-400 uppercase tracking-wider mb-2">Main Menu</p>
-            {sidePrimaryItems.map((item) => (
-              <a
-                href="#"
-                key={item.label}
-                onClick={(e) => { e.preventDefault(); navigate(item.path); }}
-                className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition-all duration-200 group ${item.active
-                  ? 'bg-primary-500/10 text-primary-400 font-medium'
-                  : 'text-dark-300 hover:bg-white/5 hover:text-white'
-                  }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className={`text-lg ${item.active ? 'text-primary-400' : 'text-dark-400 group-hover:text-white'}`}>
-                    {item.icon}
-                  </span>
-                  <span>{item.label}</span>
-                </div>
-                {item.active && <div className="w-1.5 h-1.5 rounded-full bg-primary-500 shadow-[0_0_8px_rgba(20,184,166,0.8)]"></div>}
-              </a>
-            ))}
-          </nav>
-
-          <nav className="space-y-1">
-            <p className="px-3 text-xs font-semibold text-dark-400 uppercase tracking-wider mb-2">Preferences</p>
-            {sideSecondaryItems.map((item) => (
-              <a
-                href="#"
-                key={item.label}
-                onClick={(e) => { e.preventDefault(); navigate(item.path); }}
-                className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition-all duration-200 group ${item.active
-                  ? 'bg-primary-500/10 text-primary-400 font-medium'
-                  : 'text-dark-300 hover:bg-white/5 hover:text-white'
-                  }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className={`text-lg ${item.active ? 'text-primary-400' : 'text-dark-400 group-hover:text-white'}`}>
-                    {item.icon}
-                  </span>
-                  <span>{item.label}</span>
-                </div>
-                {item.meta && (
-                  <span className="text-[10px] uppercase tracking-wider bg-dark-800 text-dark-300 px-2 py-0.5 rounded-full border border-white/5">
-                    {item.meta}
-                  </span>
-                )}
-              </a>
-            ))}
-          </nav>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col z-10 relative h-full overflow-hidden">
-        {/* Top Header */}
-        <header className="h-20 bg-dark-900/50 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-8 sticky top-0 z-20">
-          <h1 className="text-2xl font-display font-bold text-white flex items-center gap-3">
-            <span className="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center text-primary-400 text-sm border border-white/10">
-              <FaLifeRing />
+          <div className="relative z-10 max-w-2xl mx-auto space-y-4">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 px-3.5 py-1 text-xs font-semibold text-cyan-300">
+              <FaBookOpen /> Locaa AI Help Center
             </span>
-            Support & Docs
-          </h1>
+            <h2 className="text-3xl sm:text-4xl font-bold font-display text-white">How can we help you today?</h2>
+            <p className="text-sm text-white/60">
+              Explore step-by-step guides, troubleshooting tips, and API documentation for clipping, dubbing, and publishing.
+            </p>
 
-          <div className="flex items-center gap-6">
-            <button className="relative text-dark-300 hover:text-white transition-colors">
-              <FaBell className="text-xl" />
-            </button>
-            <div className="h-8 w-px bg-white/10"></div>
-            <div className="flex items-center gap-3">
-              <div className="text-right hidden sm:block">
-                <p className="text-sm font-semibold text-white leading-none mb-1">
-                  {displayName}
-                </p>
-                <p className="text-xs text-primary-400 font-medium leading-none">{tierLabel}</p>
-              </div>
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-600 to-blue-600 flex items-center justify-center text-white font-bold shadow-lg shadow-primary-500/20 ring-2 ring-white/10">
-                {displayName?.[0] || 'A'}
-              </div>
-              <button
-                className="ml-2 text-dark-400 hover:text-red-400 transition-colors p-2 rounded-lg hover:bg-white/5"
-                onClick={handleLogout}
-                title="Sign out"
-              >
-                <FaSignOutAlt />
-              </button>
-            </div>
-          </div>
-        </header>
-
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
-          <div className="max-w-5xl mx-auto space-y-8">
-
-            <div className="grid grid-cols-1 xl:grid-cols-[1.05fr_0.95fr] gap-6 items-center">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="glass-panel p-8 bg-dark-800/40 border-white/5 rounded-[2rem] overflow-hidden relative"
-              >
-                <div className="absolute top-0 right-0 w-52 h-52 bg-primary-500/10 blur-[80px] rounded-full" />
-                <div className="relative z-10">
-                  <div className="flex flex-wrap gap-2 mb-5">
-                    {supportSignals.map((item, index) => <SignalPill key={item} tone={index === 0 ? 'primary' : index === 1 ? 'blue' : 'default'}>{item}</SignalPill>)}
-                  </div>
-                  <div className="flex items-center gap-4 mb-6">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary-500 to-blue-500 flex items-center justify-center text-2xl text-white shadow-lg shadow-primary-500/20">
-                      <FaRocket />
-                    </div>
-                    <h2 className="text-2xl font-display font-bold text-white">Getting Started with Locaa AI</h2>
-                  </div>
-                  <p className="text-dark-300 text-lg leading-relaxed max-w-3xl mb-4">
-                    Locaa AI is your professional video automation assistant. We transform long-form content into highly-engaging short clips tailored for YouTube Shorts, Instagram Reels, and TikTok.
-                  </p>
-                  <div className="bg-dark-900/50 border border-white/5 rounded-xl p-5 mt-6">
-                    <h3 className="text-white font-semibold mb-3">Core Features:</h3>
-                    <ul className="space-y-2 text-dark-300">
-                      <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-primary-500" /> <b>Smart Clip Generation:</b> AI automatically finds viral-worthy moments.</li>
-                      <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-primary-500" /> <b>Auto Dubbing:</b> Translate and dub your content into different languages flawlessly.</li>
-                      <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-primary-500" /> <b>Branding Studio:</b> Add custom logos, text overlays, and watermarks to all exported videos.</li>
-                      <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-primary-500" /> <b>Auto Publish:</b> Connect integrations to publish directly to social platforms.</li>
-                    </ul>
-                  </div>
-                </div>
-              </motion.div>
-              <PremiumDevicePreview
-                title="Support Console"
-                subtitle="Guides, tickets, workflows"
-                accent="blue"
-                items={[
-                  { label: 'Workflow setup', value: '4 steps', progress: '80%' },
-                  { label: 'Issue resolution', value: 'Fast path', progress: '66%' },
-                  { label: 'Support access', value: 'Direct email', progress: '92%' },
-                ]}
+            <div className="pt-2">
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search tutorials, error solutions, API questions..."
+                className="w-full rounded-2xl bg-dark-950/70 border border-white/15 py-3.5 px-5 text-sm text-white placeholder-white/30 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 shadow-inner transition-all"
               />
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-                className="glass-panel p-8 bg-dark-800/40 border-white/5"
-              >
-                <div className="flex items-center gap-3 mb-6">
-                  <FaBookOpen className="text-xl text-primary-400" />
-                  <h3 className="text-xl font-bold text-white">Quick Workflow</h3>
-                </div>
-                <ul className="space-y-4 text-dark-300">
-                  <li className="flex items-start gap-3">
-                    <span className="w-6 h-6 rounded bg-primary-500/20 text-primary-400 flex items-center justify-center text-sm font-bold flex-shrink-0">1</span>
-                    <p>Go to <span className="text-white">Clip Maker</span> and paste a YouTube URL or upload a file.</p>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <span className="w-6 h-6 rounded bg-primary-500/20 text-primary-400 flex items-center justify-center text-sm font-bold flex-shrink-0">2</span>
-                    <p>Select your language, mode (Clips vs Full Video), and apply branding presets.</p>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <span className="w-6 h-6 rounded bg-primary-500/20 text-primary-400 flex items-center justify-center text-sm font-bold flex-shrink-0">3</span>
-                    <p>Let the AI process your job. Track status on the Dashboard.</p>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <span className="w-6 h-6 rounded bg-primary-500/20 text-primary-400 flex items-center justify-center text-sm font-bold flex-shrink-0">4</span>
-                    <p>Review the output and click <span className="text-white">Publish</span> using Integrations.</p>
-                  </li>
-                </ul>
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="glass-panel p-8 bg-dark-800/40 border-white/5"
-              >
-                <div className="flex items-center gap-3 mb-6">
-                  <FaLightbulb className="text-xl text-yellow-400" />
-                  <h3 className="text-xl font-bold text-white">Troubleshooting</h3>
-                </div>
-                <div className="space-y-5">
-                  <div>
-                    <h4 className="text-white font-medium mb-1">Downloads Failing?</h4>
-                    <p className="text-sm text-dark-400">Ensure the YouTube video isn&apos;t private or age-restricted. Extremely long videos (above 2 hours) might fail on Free accounts.</p>
-                  </div>
-                  <div>
-                    <h4 className="text-white font-medium mb-1">Watermark not showing?</h4>
-                    <p className="text-sm text-dark-400">Apply the watermark preset in the Branding Studio, then select it during the Clip Creation wizard.</p>
-                  </div>
-                  <div>
-                    <h4 className="text-white font-medium mb-1">Auto-Publish blocked?</h4>
-                    <p className="text-sm text-dark-400">Visit Integrations, Disconnect the provider, and Reconnect it to refresh your OAuth access tokens.</p>
-                  </div>
-                </div>
-              </motion.div>
-            </div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              className="glass-panel p-8 bg-gradient-to-r from-primary-900/40 to-blue-900/40 border border-primary-500/20 text-center"
-            >
-              <FaEnvelope className="text-4xl text-primary-400 mx-auto mb-4" />
-              <h3 className="text-2xl font-bold text-white mb-2">Still Need Help?</h3>
-              <p className="text-dark-300 mb-6 max-w-lg mx-auto">We&apos;re here to help you automate your content workflow. Reach out directly to our engineering and support team.</p>
-
-              <a
-                href={`mailto:${SUPPORT_EMAIL}`}
-                className="inline-flex items-center gap-2 btn-primary px-8 py-3 rounded-xl font-bold hover:shadow-lg hover:shadow-primary-500/20 transition-all"
-              >
-                Contact Support
-              </a>
-              <p className="mt-4 text-xs text-dark-500 font-mono">{SUPPORT_EMAIL}</p>
-            </motion.div>
-
           </div>
         </div>
-      </main>
-    </div>
+
+        {/* Quick Guides Grid */}
+        <div>
+          <h3 className="text-lg font-bold font-display text-white mb-4">Core Guides & Tutorials</h3>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {GUIDES.map((guide, idx) => {
+              const Icon = guide.icon
+              return (
+                <motion.div
+                  key={idx}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: idx * 0.05 }}
+                  className="group rounded-2xl bg-dark-900/80 border border-white/10 p-5 backdrop-blur-xl shadow-xl hover:border-cyan-500/40 transition-all duration-300 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className={`h-10 w-10 rounded-xl bg-gradient-to-tr ${guide.color} flex items-center justify-center text-dark-950 text-base font-bold mb-4 shadow-md`}>
+                      <Icon />
+                    </div>
+                    <h4 className="font-bold text-sm text-white group-hover:text-cyan-300 transition-colors leading-snug">
+                      {guide.title}
+                    </h4>
+                    <p className="mt-2 text-xs text-white/50 leading-relaxed">
+                      {guide.desc}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-white/5 flex items-center text-xs font-semibold text-cyan-400 group-hover:text-cyan-300">
+                    <span>Read Guide</span>
+                    <FaExternalLinkAlt className="ml-1 text-[10px]" />
+                  </div>
+                </motion.div>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Frequently Asked Questions */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-bold font-display text-white">Frequently Asked Questions</h3>
+            <span className="text-xs text-white/50">{filteredFaqs.length} questions</span>
+          </div>
+
+          <div className="space-y-3">
+            {filteredFaqs.map((faq, idx) => {
+              const isOpen = openFaq === idx
+              return (
+                <div
+                  key={idx}
+                  className={`rounded-2xl border transition-all duration-200 overflow-hidden ${
+                    isOpen ? 'bg-dark-900/90 border-cyan-500/30' : 'bg-dark-900/60 border-white/10 hover:border-white/20'
+                  }`}
+                >
+                  <button
+                    onClick={() => toggleFaq(idx)}
+                    className="w-full flex items-center justify-between p-4 sm:p-5 text-left transition-colors"
+                  >
+                    <span className="font-bold text-sm text-white">{faq.q}</span>
+                    <FaChevronDown className={`text-xs text-white/50 transition-transform duration-300 ${isOpen ? 'rotate-180 text-cyan-400' : ''}`} />
+                  </button>
+
+                  <AnimatePresence>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="px-4 pb-5 sm:px-5 text-xs text-white/70 leading-relaxed border-t border-white/5 pt-3"
+                      >
+                        {faq.a}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Direct Contact Support Box */}
+        <div className="rounded-3xl bg-gradient-to-r from-cyan-950/40 via-dark-900 to-teal-950/40 border border-cyan-500/20 p-6 sm:p-8 flex flex-wrap items-center justify-between gap-6">
+          <div className="space-y-1">
+            <h4 className="text-lg font-bold font-display text-white">Still need assistance?</h4>
+            <p className="text-xs text-white/60">Our engineering team is ready to help resolve your setup or integration questions.</p>
+          </div>
+
+          <a
+            href={`mailto:${SUPPORT_EMAIL}`}
+            className="inline-flex items-center gap-2 rounded-2xl bg-cyan-500 px-5 py-3 text-xs font-bold text-dark-950 shadow-lg shadow-cyan-500/20 hover:scale-105 active:scale-95 transition-all"
+          >
+            <FaEnvelope /> Contact Support Team
+          </a>
+        </div>
+      </div>
+    </AppLayout>
   )
 }
-
-export default SupportDocs

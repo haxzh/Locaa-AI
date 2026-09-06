@@ -47,6 +47,28 @@ services:
     expose:
       - "5000"
 
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - backend/.env.production
+    environment:
+      JOB_QUEUE_MODE: celery
+    command: ["celery", "-A", "tasks.celery", "worker", "--loglevel=info", "--concurrency=2"]
+    volumes:
+      - ./videos:/app/videos
+      - ./logs:/app/logs
+      - ./instance:/app/instance
+      - ./backend/uploads:/app/backend/uploads
+      - ./backend/credentials:/app/backend/credentials
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   web:
     build:
       context: .

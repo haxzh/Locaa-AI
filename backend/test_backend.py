@@ -48,17 +48,42 @@ def test_health_endpoint():
         return False
 
 
-def test_jobs_endpoint():
+def get_auth_token():
+    """Register/Login to get JWT token for authenticated tests"""
+    import time
+    test_user = {
+        "email": "test_developer@locaa.ai",
+        "password": "Password123!",
+        "username": "testdeveloper"
+    }
+    for attempt in range(3):
+        try:
+            # Register if not exists
+            requests.post(f"{BACKEND_URL}/api/auth/register", json=test_user, timeout=5)
+            # Login
+            res = requests.post(f"{BACKEND_URL}/api/auth/login", json={
+                "email": test_user["email"],
+                "password": test_user["password"]
+            }, timeout=5)
+            if res.status_code == 200:
+                data = res.json()
+                token = data.get("tokens", {}).get("access_token") or data.get("access_token")
+                if token:
+                    return token
+        except Exception as e:
+            time.sleep(1)
+    return None
+
+
+def test_jobs_endpoint(token):
     """Test jobs listing endpoint"""
     print("\n🔍 Testing Jobs Endpoint...")
     try:
-        response = requests.get(f"{BACKEND_URL}/api/jobs")
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        response = requests.get(f"{BACKEND_URL}/api/jobs", headers=headers)
         if response.status_code == 200:
             jobs = response.json()
             print(f"✅ Jobs endpoint working! Current jobs: {len(jobs)}")
-            if jobs:
-                for job_id, job_data in list(jobs.items())[:2]:
-                    print(f"   - Job {job_id}: {job_data.get('status', 'unknown')}")
             return True
         else:
             print(f"❌ Jobs endpoint failed: {response.status_code}")
@@ -68,14 +93,10 @@ def test_jobs_endpoint():
         return False
 
 
-def test_logo_upload():
+def test_logo_upload(token):
     """Test logo upload endpoint"""
     print("\n🔍 Testing Logo Upload Endpoint...")
     try:
-        # Create a small test image (1x1 PNG)
-        import tempfile
-        import os
-        
         # Create a minimal PNG file
         png_data = bytes([
             0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,  # PNG signature
@@ -90,7 +111,8 @@ def test_logo_upload():
         ])
         
         files = {'file': ('test_logo.png', png_data, 'image/png')}
-        response = requests.post(f"{BACKEND_URL}/api/upload-logo", files=files)
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        response = requests.post(f"{BACKEND_URL}/api/upload-logo", files=files, headers=headers)
         
         if response.status_code == 200:
             result = response.json()
@@ -98,21 +120,23 @@ def test_logo_upload():
             return True
         else:
             print(f"❌ Logo upload failed: {response.status_code}")
-            print(f"   Response: {response.text}")
             return False
     except Exception as e:
         print(f"❌ Error: {e}")
         return False
 
 
-def test_process_video():
+def test_process_video(token=None):
     """Test video processing endpoint"""
     print("\n🔍 Testing Video Processing Endpoint...")
     try:
         data = {
-            "youtube_url": "https://www.youtube.com/watch?v=test123"
+            "youtube_url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+            "num_clips": 1,
+            "target_language": "original"
         }
-        response = requests.post(f"{BACKEND_URL}/api/process-video", json=data)
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        response = requests.post(f"{BACKEND_URL}/api/process-video", json=data, headers=headers)
         
         if response.status_code in [200, 202]:
             result = response.json()
@@ -121,7 +145,7 @@ def test_process_video():
             print(f"   Message: {result.get('message')}")
             return True
         else:
-            print(f"❌ Video processing failed: {response.status_code}")
+            print(f"❌ Video processing failed: {response.status_code} - {response.text}")
             return False
     except Exception as e:
         print(f"❌ Error: {e}")
@@ -133,21 +157,20 @@ def main():
     print("🎬 AI Auto Clipper - Backend Test Suite")
     print("=" * 60)
     
-    tests = [
-        test_backend_health,
-        test_health_endpoint,
-        test_jobs_endpoint,
-        test_logo_upload,
-        test_process_video
-    ]
+    print("\n🔐 Authenticating test user...")
+    token = get_auth_token()
+    if token:
+        print("✅ Authenticated successfully with JWT token!")
+    else:
+        print("⚠️ Authentication failed, proceeding without token")
     
-    results = []
-    for test_func in tests:
-        try:
-            results.append(test_func())
-        except Exception as e:
-            print(f"❌ Test failed with error: {e}")
-            results.append(False)
+    results = [
+        test_backend_health(),
+        test_health_endpoint(),
+        test_jobs_endpoint(token),
+        test_logo_upload(token),
+        test_process_video(token)
+    ]
     
     print("\n" + "=" * 60)
     passed = sum(results)

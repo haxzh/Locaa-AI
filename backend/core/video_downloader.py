@@ -164,6 +164,18 @@ def _run_yt_dlp(
     return False, " | ".join(error_lines).strip() or "yt-dlp failed with unknown error"
 
 
+def _get_cookie_args() -> list:
+    cookie_paths = [
+        os.environ.get("YOUTUBE_COOKIES_FILE"),
+        os.path.join(BASE_DIR, "backend", "cookies.txt"),
+        os.path.join(BASE_DIR, "cookies.txt"),
+    ]
+    for cp in cookie_paths:
+        if cp and os.path.exists(cp) and os.path.getsize(cp) > 0:
+            return ["--cookies", cp]
+    return []
+
+
 def download_video(video_id, progress_callback=None, return_details: bool = False):
     """Download YouTube video with progress; optionally return detailed error info.
 
@@ -177,12 +189,17 @@ def download_video(video_id, progress_callback=None, return_details: bool = Fals
     # Prefix with source video id so backend can map files to the right job.
     output_path = os.path.join(VIDEO_DIR, "%(id)s__%(title)s.%(ext)s")
 
+    node_exe = shutil.which("node")
+    js_runtime_args = ["--js-runtimes", "node"] if node_exe else []
+    cookie_args = _get_cookie_args()
+
     common_args = [
         "-f", "b[ext=mp4]/bv+ba/b",
         "--merge-output-format", "mp4",
-        "--socket-timeout", "20",
-        "--retries", "2",
-        "--fragment-retries", "2",
+        "--no-playlist",
+        "--socket-timeout", "30",
+        "--retries", "3",
+        "--fragment-retries", "3",
         "--newline",
         "--progress",
         "--no-warnings",
@@ -192,12 +209,15 @@ def download_video(video_id, progress_callback=None, return_details: bool = Fals
     ]
 
     command_candidates = [
-        [sys.executable, "-m", "yt_dlp", *common_args],
+        [sys.executable, "-m", "yt_dlp", *cookie_args, *js_runtime_args, "--extractor-args", "youtube:player_client=android,web", *common_args],
+        [sys.executable, "-m", "yt_dlp", *cookie_args, *js_runtime_args, "--extractor-args", "youtube:player_client=android,android_embedded,mweb,web", *common_args],
+        [sys.executable, "-m", "yt_dlp", *cookie_args, *js_runtime_args, "--extractor-args", "youtube:player_client=tv_embedded,android,ios,web", *common_args],
+        [sys.executable, "-m", "yt_dlp", *cookie_args, *js_runtime_args, *common_args],
     ]
 
     ytdlp_exe = shutil.which("yt-dlp")
     if ytdlp_exe:
-        command_candidates.append([ytdlp_exe, *common_args])
+        command_candidates.append([ytdlp_exe, *cookie_args, *js_runtime_args, "--extractor-args", "youtube:player_client=android,web", *common_args])
 
     last_error = ""
     for command in command_candidates:
