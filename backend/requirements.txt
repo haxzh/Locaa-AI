@@ -4,6 +4,11 @@ flask-cors==4.0.0
 python-dotenv==1.0.1
 requests==2.32.3
 
+# Keep PyPI as the primary index. PyTorch's CPU wheel index is only
+# an additional source for packages such as torch and torchaudio.
+--index-url https://pypi.org/simple
+--extra-index-url https://download.pytorch.org/whl/cpu
+
 # ==================== VIDEO PROCESSING ====================
 yt-dlp>=2026.8.19
 moviepy==1.0.3
@@ -13,7 +18,6 @@ numpy==1.26.4
 
 # ==================== AI & ML ====================
 # Use CPU wheels for reliable production builds without massive CUDA downloads.
---extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.2.2+cpu
 torchaudio==2.2.2
 openai-whisper
