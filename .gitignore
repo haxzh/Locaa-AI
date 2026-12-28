@@ -1,42 +1,46 @@
-# Python virtual environments & bytecode
+# Python environments and caches
 .venv/
 venv/
 ENV/
 env/
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Node & Frontend builds
+# Node dependencies and build output
+**/node_modules/
 node_modules/
 dist/
 build/
 .next/
 out/
 .cache/
+.vite/
+**/.vite/
 
-# Databases & Credentials
+# Environment files: commit examples only
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+
+# Credentials, local databases and runtime state
 *.db
 *.sqlite
 *.sqlite3
 *.pickle
 instance/
 backend/instance/
-backend/credentials/
 credentials/
+backend/credentials/
 
-# Environment secrets
-*.env
-.env
-.env.*
-backend/.env
-backend/.env.production
-backend/.env.local
-frontend/.env
-frontend/.env.local
-
-# Media & Generated Output Directories
+# Runtime uploads, generated media and temporary work
 videos/
 downloads/
 output/
@@ -45,8 +49,11 @@ backend/videos/
 backend/output/
 backend/temp/
 backend/uploads/
+uploads/
+tmp/
+temp/
 
-# Large media files
+# Media and generated artifacts
 *.mp4
 *.mp3
 *.wav
@@ -60,14 +67,14 @@ backend/uploads/
 *.part-Frag*
 *.srt
 
-# Logs & Diagnostics
+# Logs
 *.log
 logs/
 backend/logs/
 compileall.log
 build.log
 
-# IDE & Editor artifacts
+# IDE and OS files
 .vscode/
 .idea/
 .refact/

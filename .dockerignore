@@ -1,13 +1,41 @@
+# Git and local tooling
+.git
+.gitignore
+**/.git
+**/node_modules
+**/.vite
+**/dist
+**/build
 **/__pycache__
 **/*.pyc
 **/.pytest_cache
-**/node_modules
-**/dist
+**/.mypy_cache
+**/.ruff_cache
 **/venv
 **/.venv
-.git
-.gitignore
-logs/*.log
-videos/temp/*
+
+# Never bake credentials or local environment into images
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+**/credentials
+backend/credentials
+
+# Runtime data is mounted as persistent volumes
+videos
+downloads
+output
+tmp
+temp
+logs
+instance
+backend/uploads
+uploads
+
+# Local logs
+*.log
 frontend/server_output.log
 frontend/server_error.log
