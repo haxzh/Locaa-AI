@@ -46,28 +46,59 @@ from utils.text_utils import generate_title, generate_description
 load_dotenv()
 
 JOB_QUEUE_MODE = (os.getenv('JOB_QUEUE_MODE') or 'thread').strip().lower()
+IS_PRODUCTION = (os.getenv('FLASK_ENV') or '').strip().lower() == 'production'
+
+
+def _is_weak_secret(value):
+    if not value or len(value) < 32:
+        return True
+    lowered = value.strip().lower()
+    return any(marker in lowered for marker in (
+        'change-this', 'change-in-production', 'super-secret',
+        'your-secret', 'replace-me', 'placeholder', 'example-secret'
+    ))
+
 
 # Initialize Flask app
 app = Flask(__name__)
 backend_dir = os.path.dirname(os.path.abspath(__file__))
 instance_db_path = os.path.join(backend_dir, 'instance', 'locaa_ai.db')
 os.makedirs(os.path.dirname(instance_db_path), exist_ok=True)
+
+jwt_secret = os.getenv('JWT_SECRET_KEY')
+flask_secret = os.getenv('SECRET_KEY')
+if IS_PRODUCTION:
+    if _is_weak_secret(jwt_secret):
+        raise RuntimeError('Production requires a strong JWT_SECRET_KEY (at least 32 characters).')
+    if _is_weak_secret(flask_secret):
+        raise RuntimeError('Production requires a separate strong SECRET_KEY (at least 32 characters).')
+    if jwt_secret == flask_secret:
+        raise RuntimeError('SECRET_KEY and JWT_SECRET_KEY must be different in production.')
+else:
+    jwt_secret = jwt_secret or secrets.token_urlsafe(48)
+    flask_secret = flask_secret or jwt_secret
+
+app.config['SECRET_KEY'] = flask_secret
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', f"sqlite:///{instance_db_path.replace(os.sep, '/')}")
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'super-secret-key-change-in-production')
-app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=24)
-app.config['JWT_TOKEN_LOCATION'] = ['headers', 'query_string']
-app.config['JWT_QUERY_STRING_NAME'] = 'access_token'
+app.config['JWT_SECRET_KEY'] = jwt_secret
+app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=int(os.getenv('JWT_ACCESS_TOKEN_EXPIRES', '24')))
+# Bearer tokens are accepted from headers only. The SSE endpoint validates its
+# query token explicitly to preserve EventSource support.
+app.config['JWT_TOKEN_LOCATION'] = ['headers']
 
 # Initialize extensions
 db.init_app(app)
 jwt = JWTManager(app)
 
-cors_origins_env = os.getenv('CORS_ORIGINS') or os.getenv('FRONTEND_URL') or '*'
-if cors_origins_env.strip() == '*':
-    cors_origins = '*'
-else:
-    cors_origins = [origin.strip() for origin in cors_origins_env.split(',') if origin.strip()]
+cors_origins_env = os.getenv('CORS_ORIGINS') or os.getenv('FRONTEND_URL')
+if IS_PRODUCTION and not cors_origins_env:
+    raise RuntimeError('Production requires CORS_ORIGINS or FRONTEND_URL to be explicitly configured.')
+if not cors_origins_env:
+    cors_origins_env = 'http://localhost:5173,http://localhost:3000'
+cors_origins = [origin.strip() for origin in cors_origins_env.split(',') if origin.strip()]
+if not cors_origins or (IS_PRODUCTION and '*' in cors_origins):
+    raise RuntimeError('CORS must use an explicit origin allowlist; wildcard origins are not allowed in production.')
 
 CORS(app, resources={r"/api/*": {"origins": cors_origins}}, supports_credentials=False)
 

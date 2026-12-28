@@ -8,9 +8,33 @@ from utils.auth import create_user_tokens, generate_api_key, get_current_user
 from core.email_handler import send_otp_email
 from datetime import datetime, timedelta
 import secrets
-import random
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/api/auth')
+
+
+def _consume_recent_verified_otp(email, otp_type):
+    """Return and consume an OTP verified within the last five minutes."""
+    now = datetime.utcnow()
+    otp_record = OTPVerification.query.filter_by(
+        email=email,
+        otp_type=otp_type,
+        is_verified=True
+    ).order_by(OTPVerification.verified_at.desc()).first()
+
+    if (
+        not otp_record
+        or not otp_record.verified_at
+        or not otp_record.expires_at
+        or otp_record.expires_at < now
+        or otp_record.verified_at < now - timedelta(minutes=5)
+    ):
+        return None
+
+    # Consume the proof so the same OTP cannot mint multiple sessions/accounts.
+    otp_record.is_verified = False
+    otp_record.otp_code = '000000'
+    otp_record.expires_at = now
+    return otp_record
 
 
 @auth_bp.route('/register', methods=['POST'])
@@ -286,14 +310,18 @@ def register_otp():
     if User.query.filter_by(username=data['username']).first():
         return jsonify({'error': 'Username already taken'}), 409
         
-    # Create new user
+    verified_otp = _consume_recent_verified_otp(data['email'], 'signup')
+    if not verified_otp:
+        return jsonify({'error': 'Please verify your signup OTP first. OTP verification is valid for five minutes.'}), 403
+
+    # Create new user only after server-side OTP verification.
     user = User(
         email=data['email'],
         username=data['username'],
         first_name=data.get('first_name', ''),
         last_name=data.get('last_name', ''),
         api_key=generate_api_key(),
-        is_email_verified=True # Assuming they just verified OTP on frontend before hitting this
+        is_email_verified=True
     )
     
     # Set a dummy secure password since they used OTP
@@ -320,21 +348,14 @@ def login_otp():
     if not data.get('email'):
         return jsonify({'error': 'Email is required'}), 400
     
-    # Assuming the frontend JUST hit /api/verify-otp successfully, 
-    # we trust this route to issue the JWT for the email.
-    user = User.query.filter_by(email=data['email']).first()
-    
-    if not user:
-        return jsonify({'error': 'No account found for this email. Please sign up.'}), 404
-    
-    if not user.is_active:
-        return jsonify({'error': 'Account is disabled'}), 403
-        
-    # Mark verified if they weren't somehow
+    verified_otp = _consume_recent_verified_otp(data['email'], 'login')
+    if not verified_otp:
+        return jsonify({'error': 'Please verify your login OTP first. OTP verification is valid for five minutes.'}), 403
+
     if not user.is_email_verified:
         user.is_email_verified = True
-        db.session.commit()
-    
+    db.session.commit()
+
     tokens = create_user_tokens(user.id)
     
     return jsonify({
@@ -367,7 +388,7 @@ def send_otp():
             return jsonify({'error': 'No account found with this email'}), 404
     
     # Generate 6-digit OTP
-    otp_code = f"{random.randint(100000, 999999)}"
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
     
     # Delete old OTPs for this email/type
     OTPVerification.query.filter_by(email=email, otp_type=otp_type, is_verified=False).delete()
@@ -456,7 +477,7 @@ def forgot_password_otp():
         }), 200
     
     # Generate OTP
-    otp_code = f"{random.randint(100000, 999999)}"
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
     
     # Delete old password reset OTPs
     OTPVerification.query.filter_by(

@@ -13,7 +13,7 @@ class Config:
     """Base configuration class"""
     
     # ==================== FLASK CORE ====================
-    SECRET_KEY = os.getenv('SECRET_KEY', 'locaa-ai-super-secret-key-change-in-production')
+    SECRET_KEY = os.getenv('SECRET_KEY')
     FLASK_ENV = os.getenv('FLASK_ENV', 'development')
     DEBUG = os.getenv('FLASK_DEBUG', 'False').lower() == 'true'
     
@@ -23,7 +23,7 @@ class Config:
     SQLALCHEMY_ECHO = DEBUG
     
     # ==================== JWT AUTHENTICATION ====================
-    JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY', 'jwt-super-secret-key-change-this')
+    JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY')
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=int(os.getenv('JWT_ACCESS_TOKEN_EXPIRES', '24')))
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=30)
     JWT_TOKEN_LOCATION = ['headers']
