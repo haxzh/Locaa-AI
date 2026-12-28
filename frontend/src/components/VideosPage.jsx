@@ -104,7 +104,7 @@ export default function VideosPage() {
               onClick={handleProcess}
               className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 via-teal-400 to-emerald-400 px-6 py-3.5 text-sm font-bold text-dark-950 shadow-lg shadow-cyan-500/20 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer"
             >
-              {submitting ? <FaSpinner className="animate-spin text-base" /> : <FaScissors className="text-base" />}
+              {submitting ? <FaSpinner className="animate-spin text-base" /> : <FaCut className="text-base" />}
               <span>{submitting ? 'Importing...' : 'Fetch & Generate Clips'}</span>
             </button>
           </div>
@@ -189,7 +189,7 @@ export default function VideosPage() {
                       className="inline-flex items-center justify-center rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs font-semibold text-white/70 hover:bg-white/10 hover:text-white transition-all"
                       title="Generate new clips"
                     >
-                      <FaScissors className="text-xs" />
+                      <FaCut className="text-xs" />
                     </button>
                   </div>
                 </motion.div>
