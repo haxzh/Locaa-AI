@@ -167,7 +167,7 @@ def api_or_jwt_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         # Try API key first
-        api_key = request.headers.get('X-API-Key') or request.args.get('api_key')
+        api_key = request.headers.get('X-API-Key')
         if api_key:
             user, err = get_user_from_api_key()
             if err:

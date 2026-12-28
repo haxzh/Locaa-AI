@@ -7,6 +7,10 @@ This commit hardens repository hygiene and removes local-only material from the 
 ## Actions completed in this change
 
 - Added broad ignore rules for local environment files, dependencies, caches, credentials, uploads and generated output.
+- Closed an OTP authentication bypass: OTP login and OTP signup now require a recently verified server-side OTP, and the proof is consumed after use.
+- Limited API-key authentication to the documented X-API-Key header; query-string API keys are rejected.
+- Restricted general JWT authentication to Authorization headers and moved dashboard SSE to short-lived, purpose-scoped stream tokens.
+- Added production startup checks for strong independent signing secrets, PostgreSQL, and explicit CORS origins.
 - Added Docker build-context exclusions so local environment files and runtime credentials are not copied into application images.
 - Removed tracked local environment files and tracked dependency/cache files from the current repository tree.
 - Replaced the default PostgreSQL password with a required deployment-time `POSTGRES_PASSWORD` variable.
