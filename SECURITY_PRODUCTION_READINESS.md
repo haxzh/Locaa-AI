@@ -13,6 +13,7 @@ This commit hardens repository hygiene and removes local-only material from the 
 - Added production startup checks for strong independent signing secrets, PostgreSQL, Celery queue mode, and explicit CORS origins.
 - Production video jobs now fail closed with HTTP 503 if Celery enqueue fails instead of silently processing inside a web worker.
 - Added browser security headers and no-store caching for authentication responses.
+- Added a per-email OTP resend cooldown and OTP-type validation; OTP comparisons use constant-time comparison.
 - Configured API and worker containers to use the internal Redis service; worker concurrency is set conservatively to one for video workloads.
 - Added Docker build-context exclusions so local environment files and runtime credentials are not copied into application images.
 - Removed tracked local environment files and tracked dependency/cache files from the current repository tree.

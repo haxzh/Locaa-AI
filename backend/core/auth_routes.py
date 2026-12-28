@@ -12,6 +12,18 @@ import secrets
 auth_bp = Blueprint('auth', __name__, url_prefix='/api/auth')
 
 
+def _otp_resend_wait(email, otp_type, cooldown_seconds=60):
+    """Return seconds remaining before another OTP can be sent."""
+    latest = OTPVerification.query.filter_by(
+        email=email,
+        otp_type=otp_type
+    ).order_by(OTPVerification.created_at.desc()).first()
+    if not latest or not latest.created_at:
+        return 0
+    elapsed = (datetime.utcnow() - latest.created_at).total_seconds()
+    return max(0, int(cooldown_seconds - elapsed) + 1)
+
+
 def _consume_recent_verified_otp(email, otp_type):
     """Return and consume an OTP verified within the last five minutes."""
     now = datetime.utcnow()
@@ -373,9 +385,11 @@ def send_otp():
     data = request.get_json()
     email = data.get('email')
     otp_type = data.get('type', 'login')  # login, signup, password_reset
-    
+
     if not email:
         return jsonify({'error': 'Email is required'}), 400
+    if otp_type not in {'login', 'signup', 'password_reset'}:
+        return jsonify({'error': 'Unsupported OTP type'}), 400
     
     # For signup, check if user exists
     if otp_type == 'signup':
@@ -387,7 +401,14 @@ def send_otp():
         if not User.query.filter_by(email=email).first():
             return jsonify({'error': 'No account found with this email'}), 404
     
-    # Generate 6-digit OTP
+    retry_after = _otp_resend_wait(email, otp_type)
+    if retry_after:
+        return jsonify({
+            'error': 'Please wait before requesting another OTP.',
+            'retry_after_seconds': retry_after
+        }), 429, {'Retry-After': str(retry_after)}
+
+    # Generate a cryptographically secure 6-digit OTP.
     otp_code = f"{secrets.randbelow(900000) + 100000}"
     
     # Delete old OTPs for this email/type
@@ -444,7 +465,7 @@ def verify_otp():
         return jsonify({'error': 'Too many failed attempts. Please request a new OTP'}), 429
     
     # Verify OTP
-    if otp_record.otp_code != otp_code:
+    if not secrets.compare_digest(str(otp_record.otp_code), str(otp_code)):
         otp_record.attempts += 1
         db.session.commit()
         return jsonify({'error': f'Invalid OTP. {5 - otp_record.attempts} attempts remaining'}), 400
@@ -476,7 +497,14 @@ def forgot_password_otp():
             'message': 'If an account exists with this email, an OTP has been sent'
         }), 200
     
-    # Generate OTP
+    retry_after = _otp_resend_wait(email, 'password_reset')
+    if retry_after:
+        return jsonify({
+            'message': 'If an account exists with this email, an OTP has been sent',
+            'retry_after_seconds': retry_after
+        }), 200
+
+    # Generate a cryptographically secure password-reset OTP.
     otp_code = f"{secrets.randbelow(900000) + 100000}"
     
     # Delete old password reset OTPs
