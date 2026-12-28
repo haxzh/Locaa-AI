@@ -354,13 +354,17 @@ def register_otp():
 
 @auth_bp.route('/login-otp', methods=['POST'])
 def login_otp():
-    """Login user via verified OTP without password"""
-    data = request.get_json()
-    
-    if not data.get('email'):
+    """Login user via a recently verified OTP."""
+    data = request.get_json(silent=True) or {}
+    email = (data.get('email') or '').strip().lower()
+    if not email:
         return jsonify({'error': 'Email is required'}), 400
-    
-    verified_otp = _consume_recent_verified_otp(data['email'], 'login')
+
+    user = User.query.filter_by(email=email).first()
+    if not user or not user.is_active:
+        return jsonify({'error': 'Invalid account or account is disabled.'}), 401
+
+    verified_otp = _consume_recent_verified_otp(email, 'login')
     if not verified_otp:
         return jsonify({'error': 'Please verify your login OTP first. OTP verification is valid for five minutes.'}), 403
 
@@ -369,7 +373,6 @@ def login_otp():
     db.session.commit()
 
     tokens = create_user_tokens(user.id)
-    
     return jsonify({
         'message': 'Login via OTP successful',
         'user': user.to_dict(),

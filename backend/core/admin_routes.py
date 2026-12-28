@@ -3,9 +3,11 @@ Admin Dashboard Routes for Locaa AI
 """
 from flask import Blueprint, request, jsonify
 from datetime import datetime, timedelta
+from functools import wraps
+import json
 from database.models import (
     db, User, Job, Payment, AdminUser, AuditLog, 
-    SubscriptionPlan, BatchProcessing
+    SubscriptionPlan, BatchProcessing, APIUsage
 )
 from utils.auth import get_current_user, user_required
 from utils.logger import log
@@ -14,18 +16,18 @@ admin_bp = Blueprint('admin', __name__, url_prefix='/api/admin')
 
 
 def check_admin(f):
-    """Decorator to check if user is admin"""
+    """Require a fully privileged admin account for admin API access."""
+    @wraps(f)
     def wrapper(*args, **kwargs):
         user = get_current_user()
         if not user:
             return jsonify({"error": "Unauthorized"}), 401
-        
-        admin = AdminUser.query.filter_by(user_id=user.id).first()
-        if not admin:
-            return jsonify({"error": "Admin access required"}), 403
-        
+
+        admin_record = AdminUser.query.filter_by(user_id=user.id).first()
+        if not admin_record or admin_record.role != 'admin':
+            return jsonify({"error": "Administrator access required"}), 403
+
         return f(*args, **kwargs)
-    wrapper.__name__ = f.__name__
     return wrapper
 
 
@@ -38,6 +40,8 @@ def admin_dashboard():
         # Calculate stats
         total_users = User.query.count()
         active_users = User.query.filter_by(is_active=True).count()
+        inactive_users = User.query.filter_by(is_active=False).count()
+        new_users_30d = User.query.filter(User.created_at >= datetime.utcnow() - timedelta(days=30)).count()
         total_jobs = Job.query.count()
         completed_jobs = Job.query.filter_by(status='completed').count()
         total_revenue = db.session.query(db.func.sum(Payment.amount)).filter(
@@ -76,6 +80,8 @@ def admin_dashboard():
             'summary': {
                 'total_users': total_users,
                 'active_users': active_users,
+                'inactive_users': inactive_users,
+                'new_users_30d': new_users_30d,
                 'total_jobs': total_jobs,
                 'completed_jobs': completed_jobs,
                 'success_rate': round((completed_jobs / total_jobs * 100) if total_jobs > 0 else 0, 2),
@@ -97,9 +103,12 @@ def list_users():
     """List all users"""
     try:
         page = request.args.get('page', 1, type=int)
-        limit = request.args.get('limit', 50, type=int)
-        search = request.args.get('search', '')
+        limit = min(max(request.args.get('limit', 25, type=int), 1), 100)
+        page = max(page, 1)
+        search = (request.args.get('search', '') or '').strip()[:120]
         tier = request.args.get('tier')
+        status = request.args.get('status')
+        verified = request.args.get('verified')
         
         query = User.query
         
@@ -110,10 +119,18 @@ def list_users():
                 (User.first_name.ilike(f'%{search}%'))
             )
         
-        if tier:
+        if tier in {'free', 'pro', 'business'}:
             query = query.filter_by(subscription_tier=tier)
-        
-        users = query.paginate(page=page, per_page=limit)
+        if status == 'active':
+            query = query.filter_by(is_active=True)
+        elif status == 'inactive':
+            query = query.filter_by(is_active=False)
+        if verified == 'true':
+            query = query.filter_by(is_email_verified=True)
+        elif verified == 'false':
+            query = query.filter_by(is_email_verified=False)
+
+        users = query.order_by(User.created_at.desc()).paginate(page=page, per_page=limit, error_out=False)
         
         return jsonify({
             'total': users.total,
@@ -348,3 +365,122 @@ def system_health():
     except Exception as e:
         log(f"Error checking system health: {str(e)}", level='error')
         return jsonify({"error": str(e)}), 500
+
+
+@admin_bp.route('/users/<int:user_id>/status', methods=['PATCH'])
+@user_required
+@check_admin
+def update_user_status(user_id):
+    """Activate or deactivate a user and record the administrator action."""
+    try:
+        actor = get_current_user()
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data.get('is_active'), bool):
+            return jsonify({'error': 'is_active must be a boolean'}), 400
+
+        user = User.query.get(user_id)
+        if not user:
+            return jsonify({'error': 'User not found'}), 404
+        if actor.id == user.id and data['is_active'] is False:
+            return jsonify({'error': 'You cannot deactivate your own administrator account.'}), 400
+
+        target_admin = AdminUser.query.filter_by(user_id=user.id, role='admin').first()
+        if target_admin and data['is_active'] is False:
+            active_admin_count = User.query.join(
+                AdminUser, AdminUser.user_id == User.id
+            ).filter(AdminUser.role == 'admin', User.is_active.is_(True)).count()
+            if active_admin_count <= 1:
+                return jsonify({'error': 'The last active administrator cannot be deactivated.'}), 409
+
+        previous = bool(user.is_active)
+        user.is_active = data['is_active']
+        audit = AuditLog(
+            user_id=user.id,
+            action='admin.user.activated' if user.is_active else 'admin.user.deactivated',
+            resource='user',
+            details=json.dumps({
+                'actor_user_id': actor.id,
+                'previous_is_active': previous,
+                'new_is_active': bool(user.is_active)
+            }),
+            ip_address=request.remote_addr,
+            user_agent=(request.headers.get('User-Agent') or '')[:255]
+        )
+        db.session.add(audit)
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'user': {
+                'id': user.id,
+                'email': user.email,
+                'is_active': bool(user.is_active)
+            }
+        }), 200
+    except Exception as e:
+        db.session.rollback()
+        log(f"Error updating user status: {str(e)}", level='error')
+        return jsonify({'error': 'Unable to update user status.'}), 500
+
+
+@admin_bp.route('/activity', methods=['GET'])
+@user_required
+@check_admin
+def get_admin_activity():
+    """Return a unified, read-only feed of jobs, API requests and audit events."""
+    try:
+        user_id = request.args.get('user_id', type=int)
+        limit = min(max(request.args.get('limit', 50, type=int), 1), 100)
+
+        jobs_query = Job.query
+        usage_query = APIUsage.query
+        audit_query = AuditLog.query
+        if user_id:
+            jobs_query = jobs_query.filter_by(user_id=user_id)
+            usage_query = usage_query.filter_by(user_id=user_id)
+            audit_query = audit_query.filter_by(user_id=user_id)
+
+        jobs = jobs_query.order_by(Job.created_at.desc()).limit(limit).all()
+        api_calls = usage_query.order_by(APIUsage.created_at.desc()).limit(limit).all()
+        audit_entries = audit_query.order_by(AuditLog.created_at.desc()).limit(limit).all()
+
+        events = []
+        for job in jobs:
+            events.append({
+                'id': f'job-{job.id}',
+                'user_id': job.user_id,
+                'kind': 'job',
+                'action': f'Video job {job.status}',
+                'description': job.title or job.youtube_url or job.id,
+                'status': job.status,
+                'created_at': job.created_at.isoformat() if job.created_at else None,
+                'metadata': {'job_id': job.id, 'progress': job.progress}
+            })
+        for call in api_calls:
+            events.append({
+                'id': f'api-{call.id}',
+                'user_id': call.user_id,
+                'kind': 'api',
+                'action': f'{call.method or "API"} {call.endpoint or ""}'.strip(),
+                'description': f'HTTP {call.status_code} · {round(call.response_time or 0)} ms',
+                'status': 'success' if call.status_code and call.status_code < 400 else 'error',
+                'created_at': call.created_at.isoformat() if call.created_at else None,
+                'metadata': {'status_code': call.status_code, 'response_time_ms': call.response_time}
+            })
+        for entry in audit_entries:
+            events.append({
+                'id': f'audit-{entry.id}',
+                'user_id': entry.user_id,
+                'kind': 'audit',
+                'action': entry.action or 'Account activity',
+                'description': entry.resource or '',
+                'status': 'recorded',
+                'created_at': entry.created_at.isoformat() if entry.created_at else None,
+                'metadata': {'details': entry.details}
+            })
+
+        events.sort(key=lambda event: event['created_at'] or '', reverse=True)
+        return jsonify({'events': events[:limit], 'count': min(len(events), limit)}), 200
+    except Exception as e:
+        log(f"Error fetching admin activity: {str(e)}", level='error')
+        return jsonify({'error': 'Unable to load activity.'}), 500
