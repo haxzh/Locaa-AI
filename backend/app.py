@@ -47,6 +47,8 @@ load_dotenv()
 
 JOB_QUEUE_MODE = (os.getenv('JOB_QUEUE_MODE') or 'thread').strip().lower()
 IS_PRODUCTION = (os.getenv('FLASK_ENV') or '').strip().lower() == 'production'
+if IS_PRODUCTION and JOB_QUEUE_MODE != 'celery':
+    raise RuntimeError('Production requires JOB_QUEUE_MODE=celery; do not process video jobs inside web workers.')
 
 
 def _is_weak_secret(value):
@@ -92,6 +94,9 @@ app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=int(os.getenv('JWT_ACCE
 # Bearer tokens are accepted from headers only. The SSE endpoint validates its
 # query token explicitly to preserve EventSource support.
 app.config['JWT_TOKEN_LOCATION'] = ['headers']
+app.config['SESSION_COOKIE_SECURE'] = IS_PRODUCTION
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
 # Initialize extensions
 db.init_app(app)
@@ -162,7 +167,7 @@ def _track_api_key_usage(response):
     from flask import g
     try:
         # Only track if request came in with an API key header
-        api_key_header = request.headers.get('X-API-Key') or request.args.get('api_key')
+        api_key_header = request.headers.get('X-API-Key')
         if api_key_header and hasattr(g, 'current_user') and g.current_user:
             elapsed_ms = round((time.monotonic() - getattr(g, '_request_start', time.monotonic())) * 1000, 2)
             track_api_usage(
@@ -174,6 +179,20 @@ def _track_api_key_usage(response):
             )
     except Exception:
         pass  # never break the response
+    return response
+
+
+@app.after_request
+def _apply_security_headers(response):
+    """Apply conservative browser security and cache headers."""
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'DENY')
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    if request.path.startswith('/api/auth/'):
+        response.headers['Cache-Control'] = 'no-store'
+    if IS_PRODUCTION:
+        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
     return response
 
 
@@ -241,24 +260,28 @@ otp_storage = {}
 
 
 def enqueue_video_processing(job_id):
-    """Dispatch processing jobs to Celery or local thread based on configuration."""
+    """Dispatch processing jobs to Celery or a local thread in development."""
     if JOB_QUEUE_MODE == 'celery':
         try:
             from tasks import process_video_job
 
             process_video_job.delay(job_id)
             log(f"Job {job_id} queued via Celery")
-            return
+            return True
         except Exception as exc:
-            log(
-                f"Celery enqueue failed for job {job_id}, falling back to local thread: {exc}",
-                level='warning'
-            )
+            log(f"Celery enqueue failed for job {job_id}: {exc}", level='error')
+            if IS_PRODUCTION:
+                return False
+
+    if IS_PRODUCTION:
+        log("Refusing to run video processing in a web-process thread in production.", level='error')
+        return False
 
     thread = threading.Thread(target=process_video_background, args=(job_id,))
     thread.daemon = True
     thread.start()
     log(f"Job {job_id} started in local background thread")
+    return True
 
 @app.route("/api/send-otp", methods=["POST"])
 def send_otp():
@@ -880,8 +903,13 @@ def process_video():
         db.session.commit()
         
         # Start background processing using configured queue mode.
-        enqueue_video_processing(job_id)
-        
+        if not enqueue_video_processing(job_id):
+            job.status = 'failed'
+            job.current_step = 'Background queue unavailable'
+            job.error_message = 'The video processing queue is unavailable. Please retry shortly.'
+            db.session.commit()
+            return jsonify({'error': job.error_message, 'job_id': job_id}), 503
+
         log(f"Job {job_id} created and processing started for user {user.id}")
         
         return jsonify({
@@ -1408,7 +1436,12 @@ def retry_job(job_id):
     job.completed_at = None
     db.session.commit()
 
-    enqueue_video_processing(job.id)
+    if not enqueue_video_processing(job.id):
+        job.status = 'failed'
+        job.current_step = 'Background queue unavailable'
+        job.error_message = 'The video processing queue is unavailable. Please retry shortly.'
+        db.session.commit()
+        return jsonify({'error': job.error_message, 'job_id': job.id}), 503
 
     log(f"Job {job_id} restarted for user {user.id}")
     return jsonify({
@@ -1681,4 +1714,4 @@ def internal_error(error):
 
 
 if __name__ == "__main__":
-    app.run(debug=os.getenv('FLASK_DEBUG', False), host='0.0.0.0', port=5000)
+    app.run(debug=(os.getenv('FLASK_DEBUG') or '').strip().lower() == 'true' and not IS_PRODUCTION, host='0.0.0.0', port=5000)

@@ -10,7 +10,10 @@ This commit hardens repository hygiene and removes local-only material from the 
 - Closed an OTP authentication bypass: OTP login and OTP signup now require a recently verified server-side OTP, and the proof is consumed after use.
 - Limited API-key authentication to the documented X-API-Key header; query-string API keys are rejected.
 - Restricted general JWT authentication to Authorization headers and moved dashboard SSE to short-lived, purpose-scoped stream tokens.
-- Added production startup checks for strong independent signing secrets, PostgreSQL, and explicit CORS origins.
+- Added production startup checks for strong independent signing secrets, PostgreSQL, Celery queue mode, and explicit CORS origins.
+- Production video jobs now fail closed with HTTP 503 if Celery enqueue fails instead of silently processing inside a web worker.
+- Added browser security headers and no-store caching for authentication responses.
+- Configured API and worker containers to use the internal Redis service; worker concurrency is set conservatively to one for video workloads.
 - Added Docker build-context exclusions so local environment files and runtime credentials are not copied into application images.
 - Removed tracked local environment files and tracked dependency/cache files from the current repository tree.
 - Replaced the default PostgreSQL password with a required deployment-time `POSTGRES_PASSWORD` variable.
