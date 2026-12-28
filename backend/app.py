@@ -10,7 +10,7 @@ import secrets
 from datetime import datetime, timedelta
 from flask import Flask, request, jsonify, Response, stream_with_context
 from flask_cors import CORS
-from flask_jwt_extended import JWTManager, jwt_required, decode_token
+from flask_jwt_extended import JWTManager, jwt_required, decode_token, create_access_token
 from dotenv import load_dotenv
 
 # Import models and auth
@@ -79,7 +79,13 @@ else:
     flask_secret = flask_secret or jwt_secret
 
 app.config['SECRET_KEY'] = flask_secret
-app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', f"sqlite:///{instance_db_path.replace(os.sep, '/')}")
+database_url = os.getenv('DATABASE_URL')
+if IS_PRODUCTION and (
+    not database_url
+    or not database_url.startswith(('postgresql://', 'postgresql+psycopg2://'))
+):
+    raise RuntimeError('Production requires DATABASE_URL to point to PostgreSQL.')
+app.config['SQLALCHEMY_DATABASE_URI'] = database_url or f"sqlite:///{instance_db_path.replace(os.sep, '/')}"
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['JWT_SECRET_KEY'] = jwt_secret
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=int(os.getenv('JWT_ACCESS_TOKEN_EXPIRES', '24')))
@@ -906,26 +912,39 @@ def get_jobs():
     return jsonify([job.to_dict() for job in jobs]), 200
 
 
+@app.route("/api/jobs/stream-token", methods=["POST"])
+@jwt_required()
+def create_jobs_stream_token():
+    """Issue a short-lived token scoped only to the jobs SSE endpoint."""
+    user = get_current_user()
+    if not user or not user.is_active:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    stream_token = create_access_token(
+        identity=str(user.id),
+        additional_claims={"purpose": "jobs_stream"},
+        expires_delta=timedelta(seconds=90)
+    )
+    return jsonify({"stream_token": stream_token, "expires_in": 90}), 200
+
+
 @app.route("/api/jobs/stream", methods=["GET"])
 def stream_jobs():
-    """SSE endpoint for streaming real-time jobs updates to the dashboard."""
-    token = request.args.get('access_token') or request.args.get('token')
+    """SSE endpoint; accepts only a short-lived, stream-scoped token."""
+    token = request.args.get('stream_token')
     if not token:
-        auth_header = request.headers.get('Authorization')
-        if auth_header and auth_header.startswith('Bearer '):
-            token = auth_header.split(' ', 1)[1]
-
-    if not token:
-        return jsonify({"error": "Unauthorized", "message": "Access token required"}), 401
+        return jsonify({"error": "Unauthorized", "message": "Stream token required"}), 401
 
     try:
         decoded = decode_token(token)
+        if decoded.get('purpose') != 'jobs_stream':
+            return jsonify({"error": "Unauthorized", "message": "Invalid stream token"}), 401
         user_id_val = decoded.get('sub') or decoded.get('user_id')
         if not user_id_val:
             return jsonify({"error": "Unauthorized", "message": "Invalid token payload"}), 401
         user_id = int(user_id_val)
-    except Exception as e:
-        return jsonify({"error": "Unauthorized", "message": "Invalid or expired token", "detail": str(e)}), 401
+    except Exception:
+        return jsonify({"error": "Unauthorized", "message": "Invalid or expired stream token"}), 401
 
     user = User.query.get(user_id)
     if not user or not user.is_active:
@@ -959,7 +978,7 @@ def stream_jobs():
         stream_with_context(generate_jobs_events()),
         mimetype="text/event-stream",
         headers={
-            "Cache-Control": "no-cache",
+            "Cache-Control": "no-store, no-cache",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         }

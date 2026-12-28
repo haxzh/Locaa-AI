@@ -110,8 +110,8 @@ def refresh():
     user_id = get_jwt_identity()
     user = User.query.get(user_id)
     
-    if not user:
-        return jsonify({'error': 'User not found'}), 404
+    if not user or not user.is_active:
+        return jsonify({'error': 'User not found or account is disabled'}), 401
     
     tokens = create_user_tokens(user.id)
     return jsonify(tokens), 200

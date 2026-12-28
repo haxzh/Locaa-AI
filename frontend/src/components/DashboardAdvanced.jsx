@@ -62,38 +62,45 @@ export default function DashboardAdvanced() {
     }
   }
 
-  const connectJobsStream = () => {
+  const connectJobsStream = async () => {
     const accessToken = token || localStorage.getItem('access_token')
     if (!accessToken || typeof EventSource === 'undefined') return false
 
-    const streamUrl = `${API_BASE}/api/jobs/stream?access_token=${encodeURIComponent(accessToken)}`
-    const source = new EventSource(streamUrl)
-    streamRef.current = source
+    try {
+      const tokenResponse = await axios.post(
+        `${API_BASE}/api/jobs/stream-token`,
+        {},
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      )
+      const streamToken = tokenResponse.data?.stream_token
+      if (!streamToken) throw new Error('Unable to create a jobs stream session')
 
-    source.addEventListener('jobs', (event) => {
-      try {
-        const payload = JSON.parse(event.data)
-        if (Array.isArray(payload.jobs)) {
-          setJobs(payload.jobs)
+      const streamUrl = `${API_BASE}/api/jobs/stream?stream_token=${encodeURIComponent(streamToken)}`
+      const source = new EventSource(streamUrl)
+      streamRef.current = source
+
+      source.addEventListener('jobs', (event) => {
+        try {
+          const payload = JSON.parse(event.data)
+          if (Array.isArray(payload.jobs)) setJobs(payload.jobs)
+        } catch (error) {
+          console.error('Failed to parse job stream payload:', error)
         }
-      } catch (error) {
-        console.error('Failed to parse job stream payload:', error)
-      }
-    })
+      })
 
-    source.addEventListener('error', () => {
-      source.close()
-      streamRef.current = null
-
-      if (streamRetryRef.current) {
-        clearTimeout(streamRetryRef.current)
-      }
-      streamRetryRef.current = setTimeout(() => {
-        connectJobsStream()
-      }, 4000)
-    })
-
-    return true
+      source.addEventListener('error', () => {
+        source.close()
+        if (streamRef.current === source) streamRef.current = null
+        if (streamRetryRef.current) clearTimeout(streamRetryRef.current)
+        streamRetryRef.current = setTimeout(() => connectJobsStream(), 4000)
+      })
+      return true
+    } catch (error) {
+      console.error('Failed to create jobs stream:', error)
+      if (streamRetryRef.current) clearTimeout(streamRetryRef.current)
+      streamRetryRef.current = setTimeout(() => connectJobsStream(), 8000)
+      return false
+    }
   }
 
   const fetchDashboardStats = async () => {
@@ -266,12 +273,32 @@ export default function DashboardAdvanced() {
     }
   }
 
-  const handleDownloadAll = (e, jobId) => {
+  const handleDownloadAll = async (e, jobId) => {
     e.stopPropagation()
     const accessToken = token || localStorage.getItem('access_token')
-    window.location.href = `${API_BASE}/api/download/all/${jobId}?access_token=${encodeURIComponent(
-      accessToken || ''
-    )}`
+    if (!accessToken) {
+      setMessage({ type: 'error', text: 'Please login again to download your clips.' })
+      return
+    }
+
+    try {
+      const response = await axios.get(`${API_BASE}/api/download/all/${jobId}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        responseType: 'blob'
+      })
+      const blobUrl = window.URL.createObjectURL(
+        new Blob([response.data], { type: 'application/zip' })
+      )
+      const link = document.createElement('a')
+      link.href = blobUrl
+      link.download = `locaa_ai_clips_${jobId}.zip`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000)
+    } catch (error) {
+      setMessage({ type: 'error', text: `Download failed: ${getReadableError(error)}` })
+    }
   }
 
   const activeJobs = jobs.filter((job) => !['completed', 'failed', 'cancelled'].includes(job.status))

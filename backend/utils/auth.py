@@ -125,7 +125,7 @@ def subscription_required(tier='pro'):
 
 def get_user_from_api_key():
     """Resolve user from X-API-Key header. Returns (user, error_response_tuple)."""
-    api_key = request.headers.get('X-API-Key') or request.args.get('api_key')
+    api_key = request.headers.get('X-API-Key')
     if not api_key:
         return None, (jsonify({'error': 'API key required. Pass X-API-Key header.'}), 401)
 
