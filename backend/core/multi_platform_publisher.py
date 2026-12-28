@@ -369,52 +369,9 @@ class InstagramPublisher:
         Upload video to CDN and return public URL
         TODO: Implement actual CDN upload (S3, CloudFlare, etc.)
         """
-        # For local development/testing, we return a mock URL
-        # Instagram requires a public URL, so locahost won't work in reality
-        return "https://example.com/mock_video.mp4"
-
-
-class TikTokPublisher:
-    """TikTok video publisher"""
-    
-    def __init__(self, config: dict):
-        self.config = config
-        self.access_token = config.get('access_token')
-        
-    def publish(self, video_path: str, metadata: Dict) -> Dict:
-        """
-        Upload video to TikTok
-        """
-        if not self.access_token:
-            return {
-                'success': False,
-                'error': 'TikTok access token missing'
-            }
-            
-        # Due to TikTok API complexity, we'd typically use a third-party SDK
-        # or implement their exact signing/upload flow
-        # This is a mocked implementation
-        
-        try:
-            # 1. Initialize upload
-            # 2. Upload chunks
-            # 3. Publish
-            
-            # MOCK SUCCESS
-            return {
-                'success': True,
-                'video_id': "mock_tiktok_id",
-                'platform': 'tiktok',
-                'mocked': True,
-                'uploaded_at': datetime.utcnow().isoformat()
-            }
-            
-        except Exception as e:
-            log(f"TikTok publish error: {str(e)}", level="error")
-            return {
-                'success': False,
-                'error': str(e)
-            }
+        # A real public-media uploader (S3/CDN) must be configured before Instagram
+        # publishing can run. Never return a fake URL or report a mock upload as success.
+        return None
 
 
 class FacebookPublisher:
@@ -455,13 +412,17 @@ class FacebookPublisher:
                 files = {
                     'source': f
                 }
-                response = requests.post(url, data=data, files=files)
-                
+                response = requests.post(url, data=data, files=files, timeout=300)
+
+            if not response.ok:
+                raise Exception(f"Facebook Graph API returned HTTP {response.status_code}")
             res_data = response.json()
-            
+
             if 'error' in res_data:
                 raise Exception(res_data['error']['message'])
-                
+            if not res_data.get('id'):
+                raise Exception('Facebook Graph API did not return a video ID.')
+
             return {
                 'success': True,
                 'video_id': res_data['id'],
@@ -478,46 +439,25 @@ class FacebookPublisher:
 
 
 class TikTokPublisher:
-    """TikTok video publisher"""
-    
+    """TikTok publisher; deliberately fails closed until the official upload flow is implemented."""
+
     def __init__(self, config: dict):
         self.config = config
         self.access_token = config.get('access_token')
-        
+
     def publish(self, video_path: str, metadata: Dict) -> Dict:
-        """
-        Upload video to TikTok
-        """
         if not self.access_token:
             return {
                 'success': False,
+                'platform': 'tiktok',
                 'error': 'TikTok access token missing'
             }
-            
-        # Due to TikTok API complexity, we'd typically use a third-party SDK
-        # or implement their exact signing/upload flow
-        # This is a mocked implementation
-        
-        try:
-            # 1. Initialize upload
-            # 2. Upload chunks
-            # 3. Publish
-            
-            # MOCK SUCCESS
-            return {
-                'success': True,
-                'video_id': "mock_tiktok_id",
-                'platform': 'tiktok',
-                'mocked': True,
-                'uploaded_at': datetime.utcnow().isoformat()
-            }
-            
-        except Exception as e:
-            log(f"TikTok publish error: {str(e)}", level="error")
-            return {
-                'success': False,
-                'error': str(e)
-            }
+
+        return {
+            'success': False,
+            'platform': 'tiktok',
+            'error': 'TikTok Content Posting API upload is not implemented; no video was published.'
+        }
 
 
 # ==================== HELPER FUNCTIONS ====================

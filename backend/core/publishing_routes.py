@@ -566,38 +566,18 @@ def schedule_publish():
             "metadata": {...}
         }
     """
-    try:
-        current_user = get_current_user()
-        
-        # Check if user has scheduling feature
-        if current_user.subscription_tier == 'free':
-            return jsonify({
-                'error': 'Scheduled publishing available in Pro and Business plans only'
-            }), 403
-        
-        data = request.json
-        job_id = data.get('job_id')
-        platforms = data.get('platforms', [])
-        scheduled_time = data.get('scheduled_time')
-        metadata = data.get('metadata', {})
-        
-        # Validate
-        if not job_id or not platforms or not scheduled_time:
-            return jsonify({'error': 'Missing required fields'}), 400
-        
-        # TODO: Implement scheduling logic with Celery
-        # For now, return placeholder
-        
-        return jsonify({
-            'success': True,
-            'message': 'Publishing scheduled successfully',
-            'scheduled_id': f"SCHED_{job_id}",
-            'scheduled_time': scheduled_time
-        })
-        
-    except Exception as e:
-        log(f"Scheduling error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+    current_user = get_current_user()
+    if not current_user or not current_user.is_active:
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    # The legacy endpoint previously returned a fake success response without
+    # persisting a schedule or dispatching a task. Fail closed until the durable
+    # scheduler worker is implemented and tested.
+    return jsonify({
+        'success': False,
+        'error': 'Scheduled publishing is not enabled yet. No publication was scheduled.'
+    }), 501
+
 
 
 @publishing_bp.route('/history', methods=['GET'])
