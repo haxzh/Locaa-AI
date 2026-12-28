@@ -10,7 +10,7 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import axios from 'axios'
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:5000') || 'http://localhost:5000'
 
 // 1. Core Workspace Navigation - Clean, focused, high-impact
 const CORE_NAV = [
