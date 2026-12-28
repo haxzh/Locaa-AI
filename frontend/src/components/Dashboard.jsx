@@ -22,7 +22,7 @@ import { useAuth } from '../context/AuthContext'
 import { extractYouTubeVideoId, normalizeYouTubeUrl } from '../utils/youtube'
 import '../styles/DashboardNew.css'
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:5000') || 'http://localhost:5000'
 
 function Dashboard() {
   const navigate = useNavigate()
