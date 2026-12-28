@@ -18,6 +18,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../context/AuthContext'
 import AppLayout from './common/AppLayout'
+import { downloadAuthenticatedFile } from '../utils/download'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
@@ -103,21 +104,12 @@ export default function ClipsPreview() {
   const downloadClip = async (jobId, clipIndex, clipName) => {
     setLoadingDownloadIndex(clipIndex)
     try {
-      const response = await fetch(`${API_BASE}/api/download/clip/${jobId}/${clipIndex}?access_token=${encodeURIComponent(accessToken || '')}`, {
-        method: 'GET'
-      })
-      if (!response.ok) {
-        throw new Error('Download failed')
-      }
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = clipName || `clip_${clipIndex + 1}.mp4`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      window.URL.revokeObjectURL(url)
+      await downloadAuthenticatedFile(
+        `${API_BASE}/api/download/clip/${jobId}/${clipIndex}`,
+        accessToken,
+        clipName || `clip_${clipIndex + 1}.mp4`,
+        'video/mp4'
+      )
     } catch (err) {
       setError(err.message || 'Download failed')
     } finally {
@@ -125,8 +117,17 @@ export default function ClipsPreview() {
     }
   }
 
-  const downloadAllZip = (jobId) => {
-    window.location.href = `${API_BASE}/api/download/all/${jobId}?access_token=${encodeURIComponent(accessToken || '')}`
+  const downloadAllZip = async (jobId) => {
+    try {
+      await downloadAuthenticatedFile(
+        `${API_BASE}/api/download/all/${jobId}`,
+        accessToken,
+        `locaa_ai_clips_${jobId}.zip`,
+        'application/zip'
+      )
+    } catch (err) {
+      setError(err.message || 'Download failed')
+    }
   }
 
   return (

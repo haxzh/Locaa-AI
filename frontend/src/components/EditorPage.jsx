@@ -11,6 +11,7 @@ import {
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
 import AppLayout from './common/AppLayout'
+import { downloadAuthenticatedFile } from '../utils/download'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
@@ -45,6 +46,21 @@ export default function EditorPage() {
 
   const params = useMemo(() => new URLSearchParams(location.search), [location.search])
   const jobId = params.get('job')
+
+  const downloadSelectedClip = async () => {
+    if (!job?.id) return
+    try {
+      await downloadAuthenticatedFile(
+        `${API_BASE}/api/download/clip/${job.id}/${selectedIndex}`,
+        token || localStorage.getItem('access_token'),
+        `locaa_ai_clip_${job.id}_${selectedIndex + 1}.mp4`,
+        'video/mp4'
+      )
+    } catch (error) {
+      console.error('Failed to download selected clip:', error)
+      window.alert(error.message || 'Download failed')
+    }
+  }
 
   const authHeaders = () => ({
     headers: { Authorization: `Bearer ${token || localStorage.getItem('access_token')}` }
@@ -211,14 +227,12 @@ export default function EditorPage() {
 
                 {/* Video Stage Controls */}
                 <div className="mt-4 flex w-full items-center gap-3">
-                  <a
-                    href={`${API_BASE}/api/download/clip/${job?.id}/${selectedIndex}?access_token=${token || localStorage.getItem('access_token')}`}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    onClick={downloadSelectedClip}
                     className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 py-3 text-xs font-bold text-cyan-300 hover:bg-cyan-500/25 transition-all shadow-md"
                   >
                     <FaDownload /> Download {exportResolution} Clip
-                  </a>
+                  </button>
                   <button
                     onClick={() => navigate('/branding')}
                     className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white/5 border border-white/10 px-4 py-3 text-xs font-semibold text-white/80 hover:bg-white/10 hover:text-white transition-all cursor-pointer"
