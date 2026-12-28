@@ -4,13 +4,11 @@
   "private": true,
   "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "dev": "concurrently -k -n FRONTEND,ADMIN,BACKEND -c blue,magenta,green \"pnpm --dir frontend dev\" \"pnpm --dir admin-panel dev\" \"python backend/app.py\"",
+    "dev": "concurrently -k -n NEXT,BACKEND -c blue,green \"pnpm --dir frontend dev\" \"python backend/app.py\"",
     "dev:web": "pnpm --dir frontend dev",
-    "dev:admin": "pnpm --dir admin-panel dev",
     "dev:backend": "python backend/app.py",
-    "build": "pnpm --dir frontend build && pnpm --dir admin-panel build"
+    "build": "pnpm --dir frontend build",
+    "start": "pnpm --dir frontend start"
   },
-  "devDependencies": {
-    "concurrently": "^9.2.1"
-  }
+  "devDependencies": { "concurrently": "^9.2.1" }
 }
