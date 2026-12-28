@@ -52,6 +52,7 @@ def get_current_user():
         user = User.query.get(user_id)
         if not user or not user.is_active:
             return None
+        g.current_user = user
         return user
     except:
         return None

@@ -3,13 +3,29 @@ Authentication routes for Locaa AI
 """
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from database.models import db, User, OTPVerification, APIUsage
+from database.models import db, User, OTPVerification, APIUsage, AuditLog
 from utils.auth import create_user_tokens, generate_api_key, get_current_user
 from core.email_handler import send_otp_email
 from datetime import datetime, timedelta
 import secrets
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/api/auth')
+
+
+def _record_auth_event(user, action):
+    """Record successful authentication events without exposing credentials."""
+    try:
+        db.session.add(AuditLog(
+            user_id=user.id,
+            action=action,
+            resource='authentication',
+            details='{}',
+            ip_address=request.remote_addr,
+            user_agent=(request.headers.get('User-Agent') or '')[:255]
+        ))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
 
 
 def _otp_resend_wait(email, otp_type, cooldown_seconds=60):
@@ -79,7 +95,8 @@ def register():
     
     db.session.add(user)
     db.session.commit()
-    
+    _record_auth_event(user, 'user.registered')
+
     # Generate tokens
     tokens = create_user_tokens(user.id)
     
@@ -105,7 +122,8 @@ def login():
     
     if not user.is_active:
         return jsonify({'error': 'Account is disabled'}), 403
-    
+
+    _record_auth_event(user, 'user.login.password')
     tokens = create_user_tokens(user.id)
     
     return jsonify({
@@ -256,9 +274,10 @@ def regenerate_api_key():
 @auth_bp.route('/logout', methods=['POST'])
 @jwt_required()
 def logout():
-    """Logout user"""
-    # In JWT-based auth, logout is handled on client side
-    # This endpoint could be used to blacklist tokens if needed
+    """Record logout; the client also removes its local JWT tokens."""
+    user = get_current_user()
+    if user:
+        _record_auth_event(user, 'user.logout')
     return jsonify({'message': 'Logout successful'}), 200
 
 
@@ -342,7 +361,8 @@ def register_otp():
     
     db.session.add(user)
     db.session.commit()
-    
+    _record_auth_event(user, 'user.registered.otp')
+
     # Generate tokens
     tokens = create_user_tokens(user.id)
     
@@ -371,6 +391,7 @@ def login_otp():
     if not user.is_email_verified:
         user.is_email_verified = True
     db.session.commit()
+    _record_auth_event(user, 'user.login.otp')
 
     tokens = create_user_tokens(user.id)
     return jsonify({

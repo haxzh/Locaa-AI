@@ -161,24 +161,28 @@ def _record_request_start():
 
 
 @app.after_request
-def _track_api_key_usage(response):
-    """Log API usage when the caller authenticated via X-API-Key."""
+def _track_authenticated_api_usage(response):
+    """Record API activity for authenticated users without storing request secrets."""
     import time
     from flask import g
     try:
-        # Only track if request came in with an API key header
-        api_key_header = request.headers.get('X-API-Key')
-        if api_key_header and hasattr(g, 'current_user') and g.current_user:
+        current_user = getattr(g, 'current_user', None)
+        if (
+            current_user
+            and request.path.startswith('/api/')
+            and not request.path.startswith('/api/admin/')
+            and request.path != '/api/auth/api-key'
+        ):
             elapsed_ms = round((time.monotonic() - getattr(g, '_request_start', time.monotonic())) * 1000, 2)
             track_api_usage(
-                user_id=g.current_user.id,
+                user_id=current_user.id,
                 endpoint=request.path,
                 method=request.method,
                 status_code=response.status_code,
                 response_time_ms=elapsed_ms,
             )
     except Exception:
-        pass  # never break the response
+        pass  # Activity tracking must never break a user request.
     return response
 
 
