@@ -23,7 +23,6 @@ import SupportDocs from './components/SupportDocs'
 import AIGenerator from './components/AIGenerator'
 import Analytics from './components/analytics'
 import LandingPage from './components/LandingPage'
-import './index.css'
 
 // Internal component to handle route animations
 const AnimatedRoutes = () => {
