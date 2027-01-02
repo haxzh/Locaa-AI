@@ -42,6 +42,7 @@ from core.youtube_uploader import upload_short
 from core.clip_generator import generate_ai_clips
 from core.video_downloader import download_video
 from utils.text_utils import generate_title, generate_description
+from utils.redis_cache import get_json, set_json
 
 load_dotenv()
 
@@ -240,10 +241,14 @@ def health():
 
 @app.route("/api/plans", methods=["GET"])
 def get_subscription_plans():
-    """Get available subscription plans"""
+    """Get available subscription plans using a short-lived shared Redis cache."""
+    cache_key = "locaa:plans:active:v1"
+    cached_plans = get_json(cache_key)
+    if cached_plans is not None:
+        return jsonify(cached_plans), 200
+
     plans = SubscriptionPlan.query.filter_by(is_active=True).all()
-    
-    return jsonify([{
+    payload = [{
         'id': plan.id,
         'name': plan.name,
         'price_monthly': plan.price_monthly,
@@ -254,7 +259,9 @@ def get_subscription_plans():
         'priority_support': plan.priority_support,
         'custom_branding': plan.custom_branding,
         'description': plan.description
-    } for plan in plans]), 200
+    } for plan in plans]
+    set_json(cache_key, payload, ttl_seconds=60)
+    return jsonify(payload), 200
 
 
 # ==================== OTP & EMAIL VERIFICATION ====================
