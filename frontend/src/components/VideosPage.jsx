@@ -152,7 +152,7 @@ export default function VideosPage() {
                 >
                   <div>
                     <div className="relative aspect-video bg-black/60 overflow-hidden">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={video.thumbnail_url || `https://i.ytimg.com/vi/${video.video_id}/hqdefault.jpg`}
                         alt={video.title}
                         className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
