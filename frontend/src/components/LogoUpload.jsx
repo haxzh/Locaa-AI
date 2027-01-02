@@ -23,7 +23,7 @@ export default function LogoUpload({ onUpload, logoPath }) {
         {logoPath ? (
           <>
             <p>Logo uploaded successfully! ✅</p>
-            <img
+            <img loading="lazy" decoding="async"
               src={logoPath}
               alt="Uploaded Logo"
               style={{ marginTop: '10px' }}
