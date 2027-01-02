@@ -128,7 +128,7 @@ export default function ClipsPage() {
               >
                 <div>
                   <div className="relative aspect-[9/16] bg-black/60 overflow-hidden">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={job.thumbnail_url ? (job.thumbnail_url.startsWith('http') ? job.thumbnail_url : `${API_BASE}/api/thumbnails/${job.thumbnail_url}`) : `https://i.ytimg.com/vi/${job.video_id}/hqdefault.jpg`}
                       alt={job.title || 'Clip Preview'}
                       className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
