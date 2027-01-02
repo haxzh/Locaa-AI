@@ -223,7 +223,7 @@ export default function ForgotPassword() {
                   'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
                   'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80'
                 ].map((src, idx) => (
-                  <img
+                  <img loading="lazy" decoding="async"
                     key={idx}
                     src={src}
                     alt="Creator avatar"
