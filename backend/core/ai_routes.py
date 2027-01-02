@@ -107,7 +107,7 @@ def generate_image():
             'samples': 1  # number of images (1 recommended)
         }
 
-        response = requests.post(stability_url, json=payload, headers=headers)
+        response = requests.post(stability_url, json=payload, headers=headers, timeout=(10, 120))
         used_engine = STABILITY_IMAGE_ENGINE
 
         # Fallback: retry with compatible engines if current one is unavailable for this account.
@@ -122,7 +122,7 @@ def generate_image():
                 if eng == STABILITY_IMAGE_ENGINE:
                     continue
                 fallback_url = f'https://api.stability.ai/v1/generation/{eng}/text-to-image'
-                candidate = requests.post(fallback_url, json=payload, headers=headers)
+                candidate = requests.post(fallback_url, json=payload, headers=headers, timeout=(10, 120))
                 if candidate.status_code == 200:
                     response = candidate
                     used_engine = eng
