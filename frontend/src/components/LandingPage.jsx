@@ -321,7 +321,7 @@ export default function LandingPage() {
                   'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
                   'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80'
                 ].map((src, i) => (
-                  <img key={i} src={src} alt="Creator" className="h-7 w-7 rounded-full border border-dark-950 object-cover" />
+                  <img loading="lazy" decoding="async" key={i} src={src} alt="Creator" className="h-7 w-7 rounded-full border border-dark-950 object-cover" />
                 ))}
               </div>
               <span><strong className="text-white">15,000+</strong> Creators</span>
@@ -372,7 +372,7 @@ export default function LandingPage() {
                   <div className="space-y-4 my-auto text-center z-10">
                     <div className="relative inline-block mx-auto">
                       <div className="w-16 h-16 rounded-full border-2 border-cyan-400 p-0.5 bg-dark-950 shadow-xl overflow-hidden">
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={`https://images.unsplash.com/photo-${index === 0 ? '1534528741775-53994a69daeb' : index === 1 ? '1507003211169-0a1dd7228f2d' : '1500648767791-00dcc994a43e'}?w=200&auto=format&fit=crop&q=80`}
                           alt="Speaker"
                           className="w-full h-full object-cover"
@@ -653,7 +653,7 @@ export default function LandingPage() {
 
               <div className="pt-4 border-t border-white/10 flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <img src={t.avatar} alt={t.name} className="h-10 w-10 rounded-full object-cover border border-white/20" />
+                  <img loading="lazy" decoding="async" src={t.avatar} alt={t.name} className="h-10 w-10 rounded-full object-cover border border-white/20" />
                   <div>
                     <h4 className="text-xs font-bold text-white">{t.name}</h4>
                     <p className="text-[10px] text-white/50">{t.role}</p>
