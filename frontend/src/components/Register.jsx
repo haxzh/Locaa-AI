@@ -326,7 +326,7 @@ export default function Register() {
                   'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
                   'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80'
                 ].map((src, idx) => (
-                  <img
+                  <img loading="lazy" decoding="async"
                     key={idx}
                     src={src}
                     alt="Creator avatar"
@@ -735,7 +735,7 @@ export default function Register() {
                   onClick={() => setLocalError('Google OAuth Client ID not configured.')}
                   className="w-full flex items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/5 hover:bg-white/10 py-3 text-xs font-semibold text-white/80 transition-all cursor-pointer"
                 >
-                  <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="h-4 w-4" />
+                  <img loading="lazy" decoding="async" src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="h-4 w-4" />
                   <span>Sign Up with Google</span>
                 </button>
               )}
