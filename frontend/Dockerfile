@@ -10,7 +10,7 @@ COPY frontend .
 RUN npm run build
 
 FROM caddy:2-alpine
-COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY backend/deploy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/dist /srv
 
 EXPOSE 80
