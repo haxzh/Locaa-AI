@@ -330,7 +330,7 @@ export default function CreateJob() {
                 {/* Live YouTube Metadata Preview Card */}
                 {extractedMeta && (
                   <div className="p-3.5 rounded-2xl bg-dark-950 border border-cyan-500/30 flex items-center gap-4 animate-fade-in shadow-lg">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={extractedMeta.thumbnail}
                       alt="YouTube Thumbnail"
                       className="h-16 w-24 rounded-xl object-cover border border-white/10"
