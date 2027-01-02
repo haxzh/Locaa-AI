@@ -305,7 +305,7 @@ class InstagramPublisher:
             if metadata.get('cover_url'):
                 create_params['cover_url'] = metadata.get('cover_url')
                 
-            create_res = requests.post(create_url, data=create_params)
+            create_res = requests.post(create_url, data=create_params, timeout=(5, 30))
             create_data = create_res.json()
             
             if 'error' in create_data:
@@ -321,7 +321,7 @@ class InstagramPublisher:
             is_ready = False
             for _ in range(max_retries):
                 time.sleep(10)
-                status_res = requests.get(status_url)
+                status_res = requests.get(status_url, timeout=(5, 20))
                 status_data = status_res.json()
                 
                 if status_data.get('status_code') == 'FINISHED':
@@ -344,7 +344,7 @@ class InstagramPublisher:
                 'access_token': self.access_token
             }
             
-            publish_res = requests.post(publish_url, data=publish_params)
+            publish_res = requests.post(publish_url, data=publish_params, timeout=(5, 30))
             publish_data = publish_res.json()
             
             if 'error' in publish_data:
