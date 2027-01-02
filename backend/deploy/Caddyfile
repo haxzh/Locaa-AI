@@ -1,5 +1,5 @@
 {$APP_DOMAIN} {
-    encode gzip
+    encode zstd gzip
 
     @api path /api/*
     reverse_proxy @api api:5000
