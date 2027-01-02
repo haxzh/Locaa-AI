@@ -16,17 +16,22 @@ from core.razorpay_handler import (
 from core.email_handler import send_subscription_receipt_email
 from utils.logger import log
 from utils.notifications import create_notification
+from utils.redis_cache import get_json, set_json
 
 payment_bp = Blueprint('payments', __name__, url_prefix='/api/payments')
 
 
 @payment_bp.route('/plans', methods=['GET'])
 def get_plans():
-    """Get all subscription plans"""
+    """Get all active subscription plans using a short-lived shared Redis cache."""
+    cache_key = "locaa:payment-plans:active:v1"
+    cached_plans = get_json(cache_key)
+    if cached_plans is not None:
+        return jsonify(cached_plans), 200
+
     try:
         plans = SubscriptionPlan.query.filter_by(is_active=True).all()
-        
-        return jsonify([{
+        payload = [{
             'id': plan.id,
             'name': plan.name,
             'price_monthly': plan.price_monthly,
@@ -38,7 +43,9 @@ def get_plans():
             'custom_branding': plan.custom_branding,
             'description': plan.description,
             'features': plan.features.split(',') if plan.features else []
-        } for plan in plans]), 200
+        } for plan in plans]
+        set_json(cache_key, payload, ttl_seconds=60)
+        return jsonify(payload), 200
     except Exception as e:
         log(f"Error fetching plans: {str(e)}", level='error')
         return jsonify({"error": str(e)}), 500
