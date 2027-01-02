@@ -684,7 +684,7 @@ export default function AIGenerator() {
               {generatedImage ? (
                 <div className="space-y-4">
                   <div className="overflow-hidden rounded-2xl border border-white/10 bg-dark-950 shadow-2xl">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={generatedImage.url}
                       alt="AI Generated"
                       className="w-full max-h-[380px] object-contain rounded-2xl"
@@ -856,7 +856,7 @@ export default function AIGenerator() {
                     <div className="space-y-3">
                       <div className="relative overflow-hidden rounded-2xl bg-dark-950 aspect-video flex items-center justify-center">
                         {gen.type === 'image' ? (
-                          <img src={gen.url} alt={gen.prompt} className="w-full h-full object-cover" />
+                          <img loading="lazy" decoding="async" src={gen.url} alt={gen.prompt} className="w-full h-full object-cover" />
                         ) : (
                           <video src={gen.url} className="w-full h-full object-cover" />
                         )}
