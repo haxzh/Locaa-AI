@@ -6,6 +6,7 @@ import {
   FaShieldAlt, FaExternalLinkAlt, FaCheckCircle
 } from 'react-icons/fa'
 import AppLayout from './common/AppLayout'
+import useDebouncedValue from '../utils/useDebouncedValue'
 
 const SUPPORT_EMAIL = 'support@locaa.ai'
 
@@ -62,14 +63,15 @@ const GUIDES = [
 export default function SupportDocs() {
   const [openFaq, setOpenFaq] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 250)
 
   const toggleFaq = (idx) => {
     setOpenFaq(openFaq === idx ? null : idx)
   }
 
   const filteredFaqs = FAQS.filter(f =>
-    f.q.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    f.a.toLowerCase().includes(searchQuery.toLowerCase())
+    f.q.toLowerCase().includes(debouncedSearchQuery.trim().toLowerCase()) ||
+    f.a.toLowerCase().includes(debouncedSearchQuery.trim().toLowerCase())
   )
 
   return (
