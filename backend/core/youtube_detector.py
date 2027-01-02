@@ -16,7 +16,7 @@ def get_latest_video(channel_id):
         "maxResults": 1
     }
 
-    response = requests.get(url, params=params).json()
+    response = requests.get(url, params=params, timeout=(3, 15)).json()
 
     if "items" not in response or len(response["items"]) == 0:
         return None
