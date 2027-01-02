@@ -548,7 +548,7 @@ export default function DashboardAdvanced() {
                   {/* Thumbnail */}
                   <div className="relative aspect-video bg-dark-950 flex items-center justify-center overflow-hidden">
                     {item.thumbnailUrl ? (
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={item.thumbnailUrl}
                         alt={`Thumbnail for ${item.videoId}`}
                         className="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
