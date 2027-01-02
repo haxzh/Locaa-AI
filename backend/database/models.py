@@ -4,10 +4,13 @@ Database Models for Locaa AI SaaS Platform
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
 import bcrypt
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError, VerificationError
 import json
 import os
 
 db = SQLAlchemy()
+_password_hasher = PasswordHasher()
 
 
 class User(db.Model):
@@ -53,12 +56,30 @@ class User(db.Model):
     jobs = db.relationship('Job', backref='user', lazy=True, cascade='all, delete-orphan')
     
     def set_password(self, password):
-        """Hash and set password"""
-        self.password_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
-    
+        """Hash passwords with Argon2id, the preferred password-hashing algorithm."""
+        self.password_hash = _password_hasher.hash(password)
+
     def verify_password(self, password):
-        """Verify password"""
-        return bcrypt.checkpw(password.encode('utf-8'), self.password_hash.encode('utf-8'))
+        """Verify Argon2id hashes and transparently upgrade legacy bcrypt hashes."""
+        stored_hash = self.password_hash or ''
+        if stored_hash.startswith('$argon2'):
+            try:
+                valid = _password_hasher.verify(stored_hash, password)
+                if valid and _password_hasher.check_needs_rehash(stored_hash):
+                    self.set_password(password)
+                return valid
+            except (VerifyMismatchError, VerificationError, ValueError):
+                return False
+
+        # Backward compatibility: upgrade the existing bcrypt hash after a
+        # successful login, without forcing a password reset for current users.
+        try:
+            valid = bcrypt.checkpw(password.encode('utf-8'), stored_hash.encode('utf-8'))
+        except (ValueError, TypeError):
+            return False
+        if valid:
+            self.set_password(password)
+        return valid
     
     def to_dict(self):
         """Return user data as dictionary"""
