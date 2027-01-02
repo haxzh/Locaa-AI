@@ -26,7 +26,7 @@ def google_auth():
     try:
         # Verify the token with Google
         # For production use google-auth registry, but a direct endpoint hit is sufficient for verify
-        google_response = requests.get(f'https://oauth2.googleapis.com/tokeninfo?id_token={token}')
+        google_response = requests.get(f'https://oauth2.googleapis.com/tokeninfo?id_token={token}', timeout=(3, 10))
         if google_response.status_code != 200:
             return jsonify({'error': 'Invalid Google token'}), 401
             
